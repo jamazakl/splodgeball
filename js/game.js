@@ -91,6 +91,8 @@ const S = {
   auto: true,
   ass: true,
   inv: false,
+  pad: false,
+  padKnown: false,
   xp: 0,
 };
 try {
@@ -4737,7 +4739,9 @@ function shoot(e, k, yaw, pt) {
     rz = -sin(yaw);
   if (e === P) {
     kick = 1;
-    look.pitch = min(1.5, look.pitch + t.kick * 0.16);
+    const u = min(1.5, look.pitch + t.kick * 0.16) - look.pitch;
+    look.pitch += u;
+    recoil += u;
   }
   if (t.ray) {
     const sp = e !== P || zoom > 0.5 ? 0 : 0.02,
@@ -5255,11 +5259,19 @@ function think(e, dt) {
 }
 
 /* ---------- you ---------- */
-let autoOn = false;
+let autoOn = false,
+  recoil = 0,
+  /* trackpad: how much to slow the view near a target, and when it last moved */
+  aimSlow = 1,
+  padT = -9;
 function me(dt) {
   let mx = inp.mx + ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)),
     mz = inp.mz + ((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0));
   look.yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2.6 * S.sens * dt;
+  /* the view settles back after each shot */
+  const back = recoil * min(1, dt * 9);
+  look.pitch -= back;
+  recoil -= back;
   const s = sin(look.yaw),
     c = cos(look.yaw);
   P.yaw = look.yaw;
@@ -5267,7 +5279,8 @@ function me(dt) {
   const jump = keys.Space || inp.jump,
     slide = keys.ShiftLeft || keys.ShiftRight || keys.KeyC || inp.slide;
   autoOn = false;
-  if (touch && (S.auto || S.ass)) {
+  aimSlow = 1;
+  if (touch ? S.auto || S.ass : S.pad && S.ass) {
     let b = null,
       ba = 0.16;
     const T_ = TOOLS[P.w];
@@ -5285,17 +5298,18 @@ function me(dt) {
       }
     }
     if (b) {
-      if (S.ass && (looking || hypot(mx, mz) > 0.2)) {
-        const r = min(1, dt * 3.2);
+      if (!touch) aimSlow = lerp(0.5, 1, ba / 0.16);
+      if (S.ass && (looking || now - padT < 0.15 || hypot(mx, mz) > 0.2)) {
+        const r = min(1, dt * (touch ? 3.2 : 2.4));
         look.yaw += b.ay * r;
         look.pitch += b.ap * r * 0.7;
       }
       const tol = 0.75 / b.d + (P.w === 1 ? 0.05 : 0.012);
-      if (S.auto && P.w !== 3 && b.d < T_.rng * 1.3 && abs(b.ay) < tol && abs(b.ap) < tol * 1.5)
+      if (touch && S.auto && P.w !== 3 && b.d < T_.rng * 1.3 && abs(b.ay) < tol && abs(b.ap) < tol * 1.5)
         autoOn = true;
     }
   }
-  if (keys.fire || inp.fire || (autoOn && !overlay)) fire(P);
+  if (keys.fire || keys.KeyF || inp.fire || (autoOn && !overlay)) fire(P);
   if (P.ammo[P.w] <= 0 && P.cd <= 0) refill(P);
   /* two smaller steps keep fast hops from clipping corners */
   for (let i = 0; i < 2; i++) move(P, c * mx - s * mz, -s * mx - c * mz, jump, slide, dt / 2);
@@ -5714,7 +5728,7 @@ function camera(dt) {
   roll = lerp(roll, calm ? 0 : (P.sliding ? 0.05 : 0) - clamp(sd * 0.0022, -0.03, 0.03), min(1, dt * 8));
   shake = max(0, shake - dt);
   cam.rotation.z = roll + (shake && !calm ? sin(now * 60) * shake * 0.04 : 0);
-  const wz = P.alive && (keys.zoom || inp.zoom);
+  const wz = P.alive && (keys.zoom || keys.KeyE || inp.zoom);
   zoom = lerp(zoom, wz ? 1 : 0, min(1, dt * 14));
   const port = H > W ? 14 : 0,
     f = lerp(S.fov + port + (calm ? 0 : clamp((sp - 11) * 0.8, 0, 11)), P.w === 2 ? 24 : S.fov * 0.72, zoom);
@@ -5725,8 +5739,10 @@ function camera(dt) {
   kick = max(0, kick - dt * 7);
   if (P.ground) bob += sp * dt * 0.9;
   vm.visible = P.alive && !(zoom > 0.8 && P.w === 2);
-  swX = lerp(swX, clamp(angd(look.yaw, lastY) * 2.2, -0.16, 0.16), min(1, dt * 10));
-  swY = lerp(swY, clamp((look.pitch - lastP) * 2.2, -0.12, 0.12), min(1, dt * 10));
+  /* the tool leans into a turn, but only a little: more makes aiming feel loose */
+  const sw = 0.016 / max(dt, 0.004);
+  swX = lerp(swX, clamp(angd(look.yaw, lastY) * sw, -0.06, 0.06), min(1, dt * 16));
+  swY = lerp(swY, clamp((look.pitch - lastP) * sw, -0.045, 0.045), min(1, dt * 16));
   lastY = look.yaw;
   lastP = look.pitch;
   const pt = H > W,
@@ -6293,7 +6309,8 @@ $('#how').onclick = $('#how2').onclick = () => {
       ]
     : [
         ['W A S D', 'Move'],
-        ['Mouse', 'Look, left to slime, right to zoom'],
+        ['Mouse or trackpad', 'Look, left to slime, right to zoom'],
+        ['F, E', 'Slime and zoom without clicking'],
         ['Space', 'Hop (hold to keep hopping)'],
         ['Shift or C', 'Slide'],
         ['1 to 4, wheel', 'Swap tools'],
@@ -6313,13 +6330,14 @@ $('#how').onclick = $('#how2').onclick = () => {
 document
   .querySelectorAll('[data-close]')
   .forEach((b) => (b.onclick = () => (b.closest('.dlg').hidden = true)));
-for (const k of ['sens', 'fov', 'vol', 'mus', 'glow', 'auto', 'ass', 'inv']) {
+for (const k of ['sens', 'fov', 'vol', 'mus', 'glow', 'auto', 'ass', 'inv', 'pad']) {
   const e = $('#s-' + k),
     c = e.type === 'checkbox';
   c ? (e.checked = S[k]) : (e.value = S[k]);
   e.oninput = () => {
     S[k] = c ? e.checked : +e.value;
     if (k === 'glow') lowfx = false;
+    if (k === 'pad') S.padKnown = true;
     save();
     vols();
   };
@@ -6468,7 +6486,8 @@ function portrait(p) {
 let toastT = 0;
 function toast(p, text) {
   const t = $('#toast');
-  t.replaceChildren(portrait(p), text);
+  t.replaceChildren(...(p ? [portrait(p)] : []), text);
+  t.style.paddingLeft = p ? '' : '28px';
   t.hidden = false;
   clearTimeout(toastT);
   toastT = setTimeout(() => (t.hidden = true), 4000);
@@ -6860,7 +6879,11 @@ const lookBy = (dx, dy, k) => {
 };
 addEventListener('mousemove', (e) => {
   if (touch || overlay || (state !== 'play' && state !== 'count') || !P?.alive) return;
-  lookBy(clamp(e.movementX, -250, 250), clamp(e.movementY, -250, 250), 0.0022);
+  const dx = clamp(e.movementX, -250, 250),
+    dy = clamp(e.movementY, -250, 250);
+  /* on a trackpad, small movements are finer and the view slows down near a target */
+  if (S.pad) padT = now;
+  lookBy(dx, dy, 0.0022 * (S.pad ? aimSlow * (0.65 + 0.35 * min(1, hypot(dx, dy) / 12)) : 1));
 });
 addEventListener('mousedown', (e) => {
   if (touch || overlay || (state !== 'play' && state !== 'count') || e.target.closest('button')) return;
@@ -6875,13 +6898,39 @@ addEventListener('mouseup', (e) => {
 addEventListener('contextmenu', (e) => {
   if (e.target.tagName !== 'INPUT') e.preventDefault();
 });
-let wh = 0;
+/* Browsers do not say what is being used to point, so this is a guess: only a trackpad (or a touch mouse) scrolls
+   sideways or in fine steps. It is made once; the setting always wins. */
+function padGuess(e) {
+  if (S.padKnown || touch || e.ctrlKey || e.shiftKey || e.deltaMode) return;
+  const fine = e.deltaY && e.wheelDeltaY === e.deltaY * -3 && abs(e.deltaY) < 40;
+  if (!fine && !(e.deltaX && e.deltaY)) return;
+  S.pad = S.padKnown = $('#s-pad').checked = true;
+  save();
+  toast(null, 'Trackpad aiming is on');
+}
+let wh = 0,
+  swipe = 0;
 addEventListener(
   'wheel',
   (e) => {
-    if ((state === 'play' || state === 'count') && performance.now() - wh > 110) {
-      wh = performance.now();
+    padGuess(e);
+    if (state !== 'play' && state !== 'count') return;
+    const t = performance.now(),
+      gap = t - wh;
+    if (!S.pad) {
+      if (gap < 110) return;
+      wh = t;
       setW(P.w + (e.deltaY > 0 ? 1 : -1));
+      return;
+    }
+    /* one deliberate swipe, coasting included, is one swap */
+    wh = t;
+    if (gap > 180) swipe = 0;
+    if (swipe === null || keys.fire || keys.KeyF) return;
+    swipe += e.deltaY;
+    if (abs(swipe) > 60) {
+      setW(P.w + (swipe > 0 ? 1 : -1));
+      swipe = null;
     }
   },
   { passive: true },
