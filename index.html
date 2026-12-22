@@ -95,6 +95,14 @@
         <div class="seg panel" id="diffs"></div>
         <button class="btn go" id="play">Play</button>
       </div>
+      <section id="room" class="panel" aria-label="Your room" hidden>
+        <h3 id="roomh" role="status"></h3>
+        <p id="roomp"></p>
+        <ul id="slots"></ul>
+        <div class="r3">
+          <button class="btn" id="invite">Copy link</button><button class="btn" id="roomx">Close room</button>
+        </div>
+      </section>
     </main>
 
     <div id="hud" hidden>
@@ -268,7 +276,6 @@
         <h2>Play with friends</h2>
         <p id="roomt" role="status"></p>
         <input id="roomlink" readonly aria-label="Invite link" hidden />
-        <ul id="roomies"></ul>
         <div class="r3">
           <button class="btn" id="roomgo"></button
           ><button class="btn" data-close style="background: var(--lime)">Done</button>
@@ -315,6 +322,7 @@
         <button class="btn" data-close style="background: var(--lime)">Got it</button>
       </div>
     </div>
+    <div id="toast" role="status" hidden></div>
     <div id="wipe" aria-hidden="true">
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
         <path

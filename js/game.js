@@ -4078,6 +4078,55 @@ let state = 'load',
   trails = [];
 const keys = {},
   inp = { mx: 0, mz: 0, fire: 0, jump: 0, slide: 0, zoom: 0 };
+/* in a match with friends: a bright pointer over real players, a faded name marked BOT over the rest */
+function mixedTag(e) {
+  const t = tex(512, 128, (g, w) => {
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    const pill = (x, wide, y, h, fill) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.roundRect(x, y, wide, h, h / 2);
+      g.fill();
+    };
+    if (e.human) {
+      g.font = '800 60px "Baloo 2",sans-serif';
+      const n = min(430, g.measureText(e.name).width),
+        x = (w - n) / 2;
+      const shape = (o, c) => {
+        pill(x - 30 - o, n + 60 + o * 2, 10 - o, 78 + o * 2, c);
+        g.beginPath();
+        g.moveTo(w / 2 - 26 - o, 82);
+        g.lineTo(w / 2 + 26 + o, 82);
+        g.lineTo(w / 2, 114 + o);
+        g.fill();
+      };
+      shape(8, INK);
+      shape(0, LIME);
+      g.fillStyle = INK;
+      g.fillText(e.name, x, 54, 430);
+    } else {
+      g.font = '800 40px "Baloo 2",sans-serif';
+      const n = g.measureText(e.name).width,
+        x = (w - n - 100) / 2;
+      pill(x, 88, 40, 46, INK);
+      g.fillStyle = '#fff';
+      g.fillText('BOT', x + 13, 66);
+      g.lineWidth = 9;
+      g.lineJoin = 'round';
+      g.strokeStyle = INK;
+      g.strokeText(e.name, x + 100, 66);
+      g.fillStyle = '#d8ccd9';
+      g.fillText(e.name, x + 100, 66);
+    }
+  });
+  e.tag.material.map.dispose();
+  e.tag.material.map = t;
+  e.tag.scale.set(e.human ? 4 : 3.2, e.human ? 1 : 0.8, 1);
+  e.tag.position.y = e.human ? 2.75 : 2.55;
+}
+/* true while real people share the match */
+let mixed = false;
 function ent(name, color, who, bot) {
   const m = jelly(color, who);
   scene.add(m);
@@ -4087,6 +4136,7 @@ function ent(name, color, who, bot) {
     who,
     m,
     bot,
+    human: !bot,
     team: 0,
     x: 0,
     y: 0,
@@ -4478,6 +4528,7 @@ function start() {
     e.w = g ? 0 : i % 4;
     if (g) {
       e.bot = false;
+      e.human = true;
       e.net = g;
       g.e = e;
     }
@@ -4490,6 +4541,9 @@ function start() {
 }
 /* everything a match needs once the players are in place */
 function begin() {
+  mixed = ents.some((e) => e.human && e !== P);
+  document.body.classList.toggle('mixed', mixed);
+  if (mixed) for (const e of ents) if (e.tag) mixedTag(e);
   document.documentElement.style.setProperty('--me', P.color);
   $('#life img').src = ART.who[P.who] || '';
   overlay = false;
@@ -4884,9 +4938,14 @@ function pop(e, by, self) {
   if (e === P) {
     killer = by !== e ? by : null;
     sfx.die();
-    shout('Splat!', by !== e ? `${by.name} got you with a ${TOOLS[by.w].n}` : 'You did that to yourself');
+    shout(
+      'Splat!',
+      by !== e
+        ? `${by.name}${mixed && !by.human ? ' (bot)' : ''} got you with a ${TOOLS[by.w].n}`
+        : 'You did that to yourself',
+    );
   }
-  by === e ? feed(`${e.name} went splat`) : feed(by.name, e.name, by.w, by === P || e === P);
+  by === e ? feed(`${e.name} went splat`) : feed(by, e, by.w, by === P || e === P);
   board();
 }
 const topBelow = (e) => {
@@ -5281,21 +5340,35 @@ function shout(a, b = '') {
 function feed(a, b, w, mine) {
   const d = document.createElement('div');
   if (mine) d.className = 'me';
-  d.append(a);
+  const name = (x) => {
+    if (!mixed || !x.name) return x.name || x;
+    const s = document.createElement('span');
+    s.className = x.human ? 'real' : 'ai';
+    s.textContent = x.name;
+    return s;
+  };
+  d.append(name(a));
   if (b) {
     const i = document.createElement('img');
     i.src = ART.tools[w] || '';
     i.alt = 'splodged';
-    d.append(i, b);
+    d.append(i, name(b));
   }
   feedEl.append(d);
   while (feedEl.children.length > (touch ? 3 : 5)) feedEl.firstChild.remove();
   setTimeout(() => d.remove(), 4500);
 }
 const rank = () => [...ents].sort((a, b) => b.score - a.score || b.pops - a.pops || a.outs - b.outs);
-function row(c, who, n, s, mine) {
+const botMark = () => {
+  const m = document.createElement('em');
+  m.className = 'bot';
+  m.textContent = 'BOT';
+  return m;
+};
+function row(c, who, n, s, mine, e) {
   const d = document.createElement('div');
   if (mine) d.className = 'me';
+  else if (mixed && e) d.className = e.human ? 'real' : 'ai';
   d.style.setProperty('--c', c);
   const i = document.createElement(who === null ? 'i' : 'img'),
     t = document.createElement('span'),
@@ -5307,6 +5380,7 @@ function row(c, who, n, s, mine) {
   t.textContent = n;
   b.textContent = s;
   d.append(i, t, b);
+  if (mixed && e && !e.human) b.before(botMark());
   return d;
 }
 function board() {
@@ -5318,11 +5392,16 @@ function board() {
     );
     return;
   }
-  const r = rank(),
-    l = r.slice(0, 4);
-  if (!l.includes(P)) l[touch && H <= 420 ? 2 : 3] = P;
+  const r = rank();
+  let l = r.slice(0, 4);
+  if (mixed) {
+    /* every real player, plus the best bots */
+    const people = r.filter((e) => e.human),
+      bots = r.filter((e) => !e.human).slice(0, max(1, 4 - people.length));
+    l = r.filter((e) => people.includes(e) || bots.includes(e));
+  } else if (!l.includes(P)) l[touch && H <= 420 ? 2 : 3] = P;
   $('#board').replaceChildren(
-    ...l.map((e) => row(e.color, e.who, `${r.indexOf(e) + 1}  ${e.name}`, floor(e.score), e === P)),
+    ...l.map((e) => row(e.color, e.who, `${r.indexOf(e) + 1}  ${e.name}`, floor(e.score), e === P, e)),
   );
 }
 $('#tools').innerHTML = TOOLS.map(
@@ -5455,7 +5534,7 @@ function update(dt) {
       }
       common(e, dt);
       if (e === P) me(dt);
-      else if (e.net) glide(e, 60);
+      else if (e.net) glide(e, e.net);
       else think(e, dt);
     }
     if (mode === 'hold') {
@@ -5479,8 +5558,9 @@ function update(dt) {
     if (left <= 0) finish();
   }
   if (net.role === 'host' && playing() && (net.wait -= dt) < 0) {
-    net.wait = 0.05;
-    tell(snapshot());
+    net.wait = max(0, net.wait + 0.033);
+    const m = snapshot();
+    for (const g of net.guests) if (g.e) g.link.sendFast(m);
   }
   stepGlobs(dt);
   puds = puds.filter((p) => (p.t -= dt) > 0);
@@ -5964,7 +6044,13 @@ function finish() {
     }
   };
   line(['Jelly', ...(mode === 'hold' ? ['Points'] : []), 'Splodges', 'Splats'], 1);
-  r.forEach((e) => line([e.name, ...(mode === 'hold' ? [e.score] : []), e.pops, e.outs], 0, e === P));
+  r.forEach((e) => {
+    line([e.name, ...(mode === 'hold' ? [e.score] : []), e.pops, e.outs], 0, e === P);
+    if (!mixed) return;
+    const tr = tb.rows[tb.rows.length - 1];
+    if (e !== P) tr.className = e.human ? 'real' : 'ai';
+    if (!e.human) tr.cells[0].append(botMark());
+  });
   const gain = 20 + P.pops * 10 + (mode === 'hold' ? P.score * 2 : 0) + (win ? 50 : pl < 4 ? 25 : 0),
     old = S.xp;
   S.xp += gain;
@@ -6082,6 +6168,7 @@ $('#who').replaceChildren(
       S.who = S.color = i;
       save();
       whoUI();
+      meChanged();
       audio();
       gloop([196, 247, 147, 330, 165, 220][i], 0.3, 0.5, 0, master, 14);
     };
@@ -6097,6 +6184,7 @@ $('#cols').replaceChildren(
       S.color = i;
       save();
       whoUI();
+      meChanged();
       audio();
       sfx.ui();
     };
@@ -6109,6 +6197,7 @@ $('#name').value = S.name;
 $('#name').oninput = (e) => {
   S.name = e.target.value.trim();
   save();
+  meChanged();
 };
 const go = () => {
   if (wiping || net.role === 'guest') return;
@@ -6219,6 +6308,9 @@ const net = {
   live: false,
   queue: null,
   playing: false,
+  players: [],
+  match: 0,
+  at: 0,
 };
 const MAXG = 3;
 const r3 = (n) => Math.round(n * 1000) / 1000;
@@ -6233,22 +6325,29 @@ const pose = (e) => [e.x, e.y, e.z, e.vx, e.vy, e.vz, e.yaw, e.pitch].map(r3);
 function stamp(src, sent) {
   const o = performance.now() - sent;
   src.off = src.off === undefined ? o : min(o, src.off + 0.05);
+  src.late = max(o - src.off, (src.late || 0) * 0.98);
   return sent + src.off;
 }
 function track(e, t, p) {
   e.buf.push({ t, p });
   if (e.buf.length > 20) e.buf.shift();
 }
-/* show a remote player slightly in the past, between two known positions */
-function glide(e, delay) {
+/* show a remote player slightly in the past, between two known positions. The wait grows with uneven
+   delivery (src.late), and a short gap is filled by carrying on at the same speed */
+function glide(e, src) {
   const b = e.buf,
-    t = performance.now() - delay;
+    t = performance.now() - 45 - min(120, src.late || 0);
   while (b.length > 2 && b[1].t <= t) b.shift();
   if (!b.length) return;
   const a = b[0].p,
-    c = (b[1] || b[0]).p,
-    k = b[1] ? clamp((t - b[0].t) / max(1, b[1].t - b[0].t), 0, 1) : 0;
+    last = b[1] || b[0],
+    c = last.p,
+    k = b[1] ? clamp((t - b[0].t) / max(1, b[1].t - b[0].t), 0, 1) : 0,
+    gap = clamp((t - last.t) / 1000, 0, 0.15);
   [e.x, e.y, e.z, e.vx, e.vy, e.vz] = a.slice(0, 6).map((v, i) => lerp(v, c[i], k));
+  e.x += e.vx * gap;
+  e.z += e.vz * gap;
+  if (!e.ground) e.y = max(0, e.y + e.vy * gap);
   e.yaw = a[6] + angd(c[6], a[6]) * k;
   e.pitch = lerp(a[7], c[7], k);
 }
@@ -6256,22 +6355,41 @@ function snapshot() {
   return {
     t: 'snap',
     at: performance.now(),
+    n: net.match,
     st: state,
     left: r3(left),
     team,
     e: ents.map((e) => [
       ...pose(e),
-      ...[e.hp, e.w, e.guard, e.fizz, e.sugar, e.score, e.pops, e.outs, +e.sliding, +e.ground].map(r3),
+      ...[e.hp, e.w, e.guard, e.fizz, e.sugar, e.score, e.pops, e.outs, +e.sliding, +e.ground, e.ep].map(r3),
     ]),
     p: picks.map((p) => r3(max(0, p.t))),
     z: zone && [zone.x, zone.y, zone.z, ents.indexOf(zone.own)],
   };
 }
 function sendStart() {
-  const list = ents.map((e) => ({ name: e.name, who: e.who, ci: e.ci, team: e.team, w: e.w, ...spot(e) }));
+  net.match++;
+  const list = ents.map((e) => ({
+    name: e.name,
+    who: e.who,
+    ci: e.ci,
+    team: e.team,
+    w: e.w,
+    h: e.human,
+    ...spot(e),
+  }));
   for (const g of net.guests)
     if (g.e)
-      g.link.send({ t: 'start', mode, map: S.map, time, z: zone && spotZ(), me: ents.indexOf(g.e), e: list });
+      g.link.send({
+        t: 'start',
+        n: net.match,
+        mode,
+        map: S.map,
+        time,
+        z: zone && spotZ(),
+        me: ents.indexOf(g.e),
+        e: list,
+      });
   roomUI();
 }
 const spotZ = () => [zone.x, zone.y, zone.z];
@@ -6290,31 +6408,60 @@ function nudge(text) {
 }
 addEventListener('focus', () => (document.title = 'Splodgeball'));
 
+/* anything about a player that came from another browser is checked here */
+const player = (m) => ({
+  name: String(m.name || 'Friend').slice(0, 12),
+  who: clamp(m.who | 0, 0, 5),
+  color: clamp(m.color | 0, 0, 7),
+});
+function portrait(p) {
+  const i = document.createElement('img');
+  i.src = ART.who[p.who];
+  i.alt = '';
+  i.style.background = COLORS[p.color];
+  return i;
+}
+let toastT = 0;
+function toast(p, text) {
+  const t = $('#toast');
+  t.replaceChildren(portrait(p), text);
+  t.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => (t.hidden = true), 4000);
+}
+/* tell the room when someone changes their name or jelly */
+function meChanged() {
+  if (net.role === 'host') roomUI();
+  else net.link?.send({ t: 'hi', name: S.name, who: S.who, color: S.color });
+}
+
 /* host: messages from guests */
 function fromGuest(link, m) {
   let g = net.guests.find((g) => g.link === link);
-  if (m.t === 'hi' && !g) {
-    if (net.guests.length >= MAXG) {
+  if (m.t === 'hi') {
+    if (!g && net.guests.length >= MAXG) {
       link.send({ t: 'full' });
       return;
     }
-    g = {
-      link,
-      e: null,
-      name: String(m.name || 'Friend').slice(0, 12),
-      who: clamp(m.who | 0, 0, 5),
-      color: clamp(m.color | 0, 0, 7),
-    };
-    net.guests.push(g);
-    sfx.get();
-    nudge(`${g.name} joined`);
+    const isNew = !g;
+    if (isNew) {
+      g = { link, e: null, at: 0 };
+      net.guests.push(g);
+    }
+    Object.assign(g, player(m));
+    if (isNew) {
+      sfx.get();
+      nudge(`${g.name} joined`);
+      toast(g, `${g.name} joined!`);
+    }
     roomUI();
     return;
   }
   const e = g?.e;
   if (!e || !playing()) return;
   if (m.t === 'me') {
-    if (m.ep !== e.ep || !e.alive || !num3(m.p, 8) || !Number.isFinite(m.at)) return;
+    if (m.ep !== e.ep || !e.alive || !num3(m.p, 8) || !(m.at > g.at)) return;
+    g.at = m.at;
     track(e, stamp(g, m.at), m.p);
     e.w = clamp(m.w | 0, 0, 3);
     e.sliding = !!m.sl;
@@ -6329,6 +6476,11 @@ function fromGuest(link, m) {
     if (o && Number.isFinite(m.d)) hurt(o, clamp(m.d, 0, 130), e, !!m.c, !!m.s && o === e, true);
   }
 }
+function nowBot(e) {
+  e.human = false;
+  mixedTag(e);
+  board();
+}
 function guestLeft(link) {
   const g = net.guests.find((g) => g.link === link);
   if (!g) return;
@@ -6337,8 +6489,12 @@ function guestLeft(link) {
     /* a bot takes over the empty jelly */
     g.e.net = null;
     g.e.bot = true;
-    if (playing()) feed(`${g.name} left`);
+    if (playing()) {
+      tell({ t: 'bot', i: ents.indexOf(g.e) });
+      nowBot(g.e);
+    }
   }
+  if (net.role) toast(g, `${g.name} left`);
   roomUI();
 }
 
@@ -6346,6 +6502,7 @@ function guestLeft(link) {
 function fromHost(_, m) {
   if (m.t === 'start') {
     net.queue = [];
+    nudge('The match is starting');
     const run = () => {
       if (net.role !== 'guest') return;
       if (wiping) return setTimeout(run, 100);
@@ -6359,12 +6516,15 @@ function fromHost(_, m) {
     };
     run();
   } else if (m.t === 'room') {
-    net.names = m.names;
+    const seen = net.players,
+      list = (m.players || []).slice(0, MAXG + 1).map(player);
+    if (seen.length && list.length > seen.length) toast(list.at(-1), `${list.at(-1).name} joined!`);
+    net.players = list;
     net.playing = m.playing;
     roomUI();
   } else if (m.t === 'full') {
     leaveRoom('That room is full.');
-  } else if (net.queue) net.queue.push(m);
+  } else if (net.queue) m.t !== 'snap' && net.queue.push(m);
   else if (m.t === 'lobby') {
     if (net.live) toMenu();
     net.live = false;
@@ -6378,6 +6538,7 @@ function inMatch(m) {
   else if (m.t === 'pop') pop(e, ents[m.by], m.s);
   else if (m.t === 'hurt') hurtFx(m.d, ents[m.by], m.s);
   else if (m.t === 'get') gotFx(m.k);
+  else if (m.t === 'bot') nowBot(e);
   else if (m.t === 'end') {
     applySnap(m);
     net.live = false;
@@ -6393,6 +6554,7 @@ function guestStart(m) {
     const e = ent(r.name, mode === 'team' ? TEAM[r.team] : COLORS[r.ci], r.who, i !== m.me);
     e.team = r.team;
     e.w = r.w;
+    e.human = !!r.h;
     return e;
   });
   P = ents[m.me];
@@ -6402,13 +6564,16 @@ function guestStart(m) {
   time = m.time;
   if (m.z) moveZone(m.z);
   net.live = true;
-  net.off = undefined;
+  net.match = m.n;
+  net.at = 0;
 }
 function moveZone([x, y, z]) {
   zone = { x, y, z, own: null };
   ringM.position.set(x, y + 2.5, z);
 }
 function applySnap(m) {
+  if (m.n !== net.match || !(m.at > net.at)) return;
+  net.at = m.at;
   const t = stamp(net, m.at);
   if (m.st === state) left = m.left;
   else if (state === 'count') left = 0;
@@ -6416,12 +6581,12 @@ function applySnap(m) {
   let changed = false;
   m.e.forEach((r, i) => {
     const e = ents[i],
-      [hp, w, guard, fizz, sugar, score, pops, outs, sl, gr] = r.slice(8);
+      [hp, w, guard, fizz, sugar, score, pops, outs, sl, gr, ep] = r.slice(8);
     changed ||= e.score !== score;
     if (e === P && zone && score > e.score) tone(700, 900, 0.05, 0.12);
     Object.assign(e, { hp, guard, fizz, sugar, score, pops, outs });
     if (e === P) return;
-    track(e, t, r);
+    if (ep === e.ep) track(e, t, r);
     Object.assign(e, { w, sliding: !!sl, ground: !!gr });
   });
   m.p.forEach((v, i) => (picks[i].t = v));
@@ -6442,11 +6607,11 @@ function guestUpdate(dt) {
     if (!e.alive) continue;
     timers(e, dt);
     if (e === P) me(dt);
-    else glide(e, 110);
+    else glide(e, net);
   }
   if ((net.wait -= dt) < 0 && P.alive) {
-    net.wait = 0.033;
-    net.link.send({
+    net.wait = max(0, net.wait + 0.033);
+    net.link.sendFast({
       t: 'me',
       at: performance.now(),
       ep: P.ep,
@@ -6466,6 +6631,7 @@ async function host() {
     const room = await createRoom({ onMsg: fromGuest, onLeave: guestLeft });
     if (net.role !== 'host') return room.close();
     net.room = room;
+    $('#friends').hidden = true;
     roomUI();
   } catch (e) {
     leaveRoom('Could not make a room. Check your connection and try again.');
@@ -6479,7 +6645,8 @@ async function join(code) {
     const link = await joinRoom(code, { onMsg: fromHost, onLeave: hostLeft });
     if (net.role !== 'guest') return link.close();
     net.link = link;
-    link.send({ t: 'hi', name: S.name, who: S.who, color: S.color });
+    meChanged();
+    $('#friends').hidden = true;
     roomUI();
   } catch (e) {
     leaveRoom('Could not join. The room may have closed, or a network is blocking the connection.');
@@ -6501,69 +6668,106 @@ function leaveRoom(why) {
     link: null,
     live: false,
     queue: null,
-    names: null,
+    players: [],
     playing: false,
   });
   room?.close();
   link?.close();
   if (location.search) history.replaceState(null, '', location.pathname);
+  if (why) $('#friends').hidden = false;
   roomUI(why);
 }
 function roomUI(msg) {
   const { role, room } = net,
     guest = role === 'guest',
-    names = guest ? net.names || [] : role ? [S.name || 'Wobbles', ...net.guests.map((g) => g.name)] : [];
+    open = !!(room || net.link),
+    players = guest
+      ? net.players
+      : [{ name: S.name || 'Wobbles', who: S.who, color: S.color }, ...net.guests],
+    n = players.length,
+    boss = players[0]?.name || 'the host';
+  /* the pop-up, before there is a room */
   $('#roomt').textContent =
-    msg ||
-    (guest
-      ? net.playing
-        ? 'You are in. A match is on, and you will join the next one.'
-        : 'You are in. The host picks the place and starts the match.'
-      : role
-        ? `Send this link to up to ${MAXG} friends. When they are in, press Play. Keep this tab open: the match runs here.`
-        : `Make a link, send it to up to ${MAXG} friends and splodge together. Bots fill the empty places.`);
-  const l = $('#roomlink');
-  l.hidden = !room;
-  /* each character has a page under join/ so the link preview can show who is asking */
-  if (room) {
-    const slug = CAST[S.who].n.toLowerCase().replace(' ', '-');
-    l.value = new URL(`join/${slug}/?room=${room.code}`, location.href).href;
-  }
-  $('#roomies').replaceChildren(
-    ...names.map((n) => {
-      const li = document.createElement('li');
-      li.textContent = n;
+    msg || `Make a link and send it to up to ${MAXG} friends. Bots fill the empty places.`;
+  $('#roomgo').textContent = role ? 'Cancel' : 'Make a link';
+  $('#roomlink').hidden = true;
+  /* the room itself, always on show in the lobby */
+  document.body.classList.toggle('inroom', open);
+  document.body.classList.toggle('guest', guest);
+  $('#room').hidden = !open;
+  $('#mates').hidden = open;
+  $('#roomh').textContent = guest
+    ? "You're in!"
+    : n > 1
+      ? `${n} of ${MAXG + 1} players in`
+      : 'Waiting for friends…';
+  $('#roomp').textContent = guest
+    ? net.playing
+      ? 'A match is on. You will join the next one.'
+      : `Waiting for ${boss} to start the match.`
+    : n > 1
+      ? 'Start when everyone is here. Keep this tab open.'
+      : 'Your room is open. Send the link, and keep this tab open.';
+  const slots = $('#slots'),
+    had = slots.querySelectorAll('.in').length;
+  slots.replaceChildren(
+    ...Array.from({ length: MAXG + 1 }, (_, i) => {
+      const li = document.createElement('li'),
+        p = players[i],
+        name = document.createElement('span');
+      if (p) {
+        li.className = i >= had ? 'in new' : 'in';
+        li.append(portrait(p));
+      } else li.append(document.createElement('i'));
+      name.textContent = p ? p.name : 'Waiting';
+      li.append(name);
       return li;
     }),
   );
-  $('#roomgo').textContent = room ? 'Copy link' : role ? 'Leave' : 'Make a link';
-  $('#mates').style.background = role ? LIME : '';
-  $('#mgame').inert = guest;
-  $('#play').textContent = guest ? 'Waiting for host' : 'Play';
+  $('#invite').hidden = guest;
+  $('#invite').textContent = canShare() ? 'Send invite' : 'Copy link';
+  $('#roomx').textContent = guest ? 'Leave' : 'Close room';
+  if (room) $('#roomlink').value = new URL(`join/?room=${room.code}`, location.href).href;
+  $('#play').textContent = guest ? 'Waiting for host' : n > 1 ? `Start with ${n}` : 'Play';
   $('#play').style.fontSize = guest ? '22px' : '';
+  $('#play').disabled = guest;
   $('#again').textContent = guest ? 'Waiting for host' : 'Play again';
   $('#again').disabled = guest;
-  if (role === 'host')
-    for (const g of net.guests) g.link.send({ t: 'room', names, playing: playing() && !g.e });
+  if (role === 'host') {
+    const list = players.map(({ name, who, color }) => ({ name, who, color }));
+    for (const g of net.guests) g.link.send({ t: 'room', players: list, playing: playing() && !g.e });
+  }
 }
+const canShare = () => touch && !!navigator.share;
 $('#mates').onclick = () => {
   roomUI();
   $('#friends').hidden = false;
 };
-$('#roomgo').onclick = async () => {
+$('#roomgo').onclick = () => {
   audio();
-  if (!net.role) {
-    try {
-      Notification.requestPermission()?.catch(() => {});
-    } catch (e) {}
-    return host();
-  }
-  if (!net.room) return leaveRoom();
-  $('#roomlink').select();
+  if (net.role) return leaveRoom();
   try {
-    await navigator.clipboard.writeText($('#roomlink').value);
-    $('#roomgo').textContent = 'Copied';
+    Notification.requestPermission()?.catch(() => {});
   } catch (e) {}
+  host();
+};
+$('#roomx').onclick = () => leaveRoom();
+$('#invite').onclick = async () => {
+  const l = $('#roomlink');
+  try {
+    if (canShare()) return await navigator.share({ url: l.value });
+    await navigator.clipboard.writeText(l.value);
+    $('#invite').textContent = 'Copied!';
+    setTimeout(() => net.room && ($('#invite').textContent = 'Copy link'), 2000);
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    /* no clipboard access: show the link to copy by hand */
+    $('#roomt').textContent = 'Copy this link and send it to your friends.';
+    $('#roomgo').textContent = 'Close room';
+    l.hidden = false;
+    $('#friends').hidden = false;
+    l.select();
+  }
 };
 /* browsers stop drawing hidden tabs; a worker's clock keeps the shared match running */
 new Worker(

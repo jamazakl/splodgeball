@@ -47,7 +47,7 @@ Browsers connect directly to each other (WebRTC). [PeerJS](https://peerjs.com)'s
 - `css/style.css`: styles
 - `js/game.js`: the game
 - `js/net.js`: rooms and connections for online play
-- `join/`: one page per character, so an invite link's preview shows who sent it
+- `join/`: the page invite links point to, so they get their own preview
 - `assets/`: logo, icons, map previews, and character, tool and link preview pictures
 
 The logo lettering is based on the Modak typeface.

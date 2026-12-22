@@ -1326,11 +1326,249 @@ dd {
   user-select: text;
   -webkit-user-select: text;
 }
-#roomies {
+/* the open room, in the middle of the lobby */
+#room {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  justify-self: center;
+  width: min(430px, 100%);
+  padding: 14px 16px 16px;
+  display: grid;
+  gap: 8px;
+  text-align: center;
+}
+#room h3,
+#room p {
+  margin: 0;
+}
+#room h3 {
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 800;
+}
+#room p {
+  font-size: 15px;
+}
+#slots {
   margin: 0;
   padding: 0;
   list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.1;
 }
-#mgame[inert] {
+#slots img,
+#slots i {
+  display: block;
+  width: min(72px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto 4px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  object-fit: cover;
+}
+#slots i {
+  border-style: dashed;
+  opacity: 0.45;
+  animation: waiting 1.4s ease-in-out infinite;
+}
+#slots span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#slots li:not(.in) span {
   opacity: 0.6;
+}
+#slots .new {
+  animation: arrive 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+#invite {
+  background: var(--lime);
+}
+@keyframes waiting {
+  50% {
+    transform: scale(0.88);
+  }
+}
+@keyframes arrive {
+  from {
+    transform: scale(0.2);
+  }
+}
+/* matches with friends: real players in lime, bots faded and labelled */
+.bot {
+  flex: none;
+  margin-left: 6px;
+  padding: 2px 6px 0;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--milk);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+}
+#board div.real {
+  background: var(--lime);
+  color: var(--ink);
+}
+#board div.ai span,
+#board div.ai b {
+  opacity: 0.7;
+}
+#board .bot {
+  margin: 0;
+  background: var(--milk);
+  color: var(--ink);
+  opacity: 0.75;
+}
+.mixed #board {
+  width: 210px;
+}
+body.touch.mixed #board {
+  width: 176px;
+}
+#feed .real {
+  color: var(--lime);
+}
+#feed .ai {
+  opacity: 0.75;
+}
+#end tr.real td {
+  background: var(--lime);
+}
+#end tr.real td:first-child {
+  border-radius: 10px 0 0 10px;
+}
+#end tr.real td:last-child {
+  border-radius: 0 10px 10px 0;
+}
+#end tr.ai td {
+  color: #2a0b2ea8;
+}
+@media (max-height: 420px) {
+  body.touch.mixed #board div:nth-child(n + 4) {
+    display: flex;
+  }
+}
+/* the host chooses these, so a guest does not need them */
+.guest #maps,
+.guest #modes,
+.guest #diffs {
+  display: none;
+}
+#play:disabled,
+#again:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+#toast {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  top: calc(84px + var(--t));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 28px 8px 10px;
+  border: 4px solid var(--ink);
+  border-radius: 99px;
+  background: var(--lime);
+  box-shadow: 0 6px 0 var(--ink);
+  font-size: clamp(22px, 4vw, 34px);
+  line-height: 1;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: arrive-toast 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+#toast img {
+  width: 56px;
+  height: 56px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  object-fit: cover;
+}
+@keyframes arrive-toast {
+  from {
+    transform: translate(-50%, -200%);
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #room {
+    padding: 8px 8px 10px;
+    gap: 5px;
+  }
+  #room h3 {
+    font-size: 19px;
+  }
+  #room p {
+    display: none;
+  }
+  #slots {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #room .r3 {
+    gap: 5px;
+  }
+  #room .btn {
+    padding: 0 4px;
+    font-size: 14px;
+    min-height: 44px;
+  }
+}
+@media (orientation: portrait) {
+  #room {
+    grid-column: 1/3;
+    grid-row: auto;
+    width: 100%;
+    padding: 9px 12px 12px;
+    gap: 6px;
+  }
+  #room h3 {
+    font-size: 22px;
+  }
+  #room p {
+    font-size: 14px;
+  }
+  #slots img,
+  #slots i {
+    width: 48px;
+  }
+  .inroom #mwho h2,
+  .inroom #mwho p {
+    display: none;
+  }
+}
+@media (orientation: portrait) and (max-height: 740px) {
+  .inroom #maps {
+    height: 48px;
+  }
+  .inroom #maps button {
+    margin-top: -22px;
+    width: 40px;
+    height: 40px;
+  }
+  .inroom #maps strong {
+    height: 100%;
+    padding: 4px 56px 2px;
+  }
+  .inroom #play {
+    min-height: 54px;
+  }
+  #room p {
+    display: none;
+  }
+  #slots img,
+  #slots i {
+    width: 38px;
+    border-width: 3px;
+  }
 }

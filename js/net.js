@@ -20,8 +20,16 @@ async function openPeer(id) {
 function wire(conn, { onMsg, onLeave }) {
   let heard = performance.now(),
     gone = false;
+  /* positions go on a second channel that skips lost messages, so one never holds up the next */
+  const fast = conn.peerConnection.createDataChannel('fast', {
+    negotiated: true,
+    id: 100,
+    ordered: false,
+    maxRetransmits: 0,
+  });
   const link = {
     send: (m) => conn.open && conn.send(m),
+    sendFast: (m) => (fast.readyState === 'open' ? fast.send(JSON.stringify(m)) : link.send(m)),
     close: () => conn.close(),
   };
   const leave = () => {
@@ -35,10 +43,20 @@ function wire(conn, { onMsg, onLeave }) {
     if (performance.now() - heard > SILENT) leave();
     else link.send({ t: 'ping' });
   }, PING);
-  conn.on('data', (m) => {
+  const take = (m) => {
     heard = performance.now();
     if (!gone && m && typeof m === 'object' && m.t !== 'ping') onMsg(link, m);
-  });
+  };
+  conn.on('data', take);
+  fast.onmessage = (e) => {
+    let m;
+    try {
+      m = JSON.parse(e.data);
+    } catch (x) {
+      return;
+    }
+    take(m);
+  };
   conn.on('close', leave);
   conn.on('error', leave);
   return link;
@@ -70,7 +88,7 @@ export async function joinRoom(code, on) {
       peer.off('error', no);
       peer.on('error', (e) => console.warn('Room:', e.type));
       const link = wire(conn, on);
-      ok({ send: link.send, close: () => peer.destroy() });
+      ok({ send: link.send, sendFast: link.sendFast, close: () => peer.destroy() });
     });
   });
 }
