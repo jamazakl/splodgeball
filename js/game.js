@@ -6524,7 +6524,11 @@ function roomUI(msg) {
         : `Make a link, send it to up to ${MAXG} friends and splodge together. Bots fill the empty places.`);
   const l = $('#roomlink');
   l.hidden = !room;
-  if (room) l.value = `${location.origin}${location.pathname}?join=${room.code}`;
+  /* each character has a page under join/ so the link preview can show who is asking */
+  if (room) {
+    const slug = CAST[S.who].n.toLowerCase().replace(' ', '-');
+    l.value = new URL(`join/${slug}/?room=${room.code}`, location.href).href;
+  }
   $('#roomies').replaceChildren(
     ...names.map((n) => {
       const li = document.createElement('li');
