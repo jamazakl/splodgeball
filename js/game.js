@@ -6732,8 +6732,8 @@ function roomUI(msg) {
     boss = players[0]?.name || 'the host';
   /* the pop-up, before there is a room */
   $('#roomt').textContent =
-    msg || `Make a link and send it to up to ${MAXG} friends. Bots fill the empty places.`;
-  $('#roomgo').textContent = role ? 'Cancel' : 'Make a link';
+    msg || `Open a room and send the link to up to ${MAXG} friends. Bots fill the empty places.`;
+  $('#roomgo').textContent = role ? 'Cancel' : 'Open a room';
   $('#roomlink').hidden = true;
   /* the room itself, always on show in the lobby */
   document.body.classList.toggle('inroom', open);
@@ -6772,7 +6772,13 @@ function roomUI(msg) {
   $('#invite').textContent = canShare() ? 'Send invite' : 'Copy link';
   $('#roomx').textContent = guest ? 'Leave' : 'Close room';
   if (room) $('#roomlink').value = new URL(`join/?room=${room.code}`, location.href).href;
-  $('#play').textContent = guest ? 'Waiting for host' : n > 1 ? `Start with ${n}` : 'Play';
+  $('#play').textContent = guest
+    ? 'Waiting for host'
+    : n > 1
+      ? `Start with ${n}`
+      : open
+        ? 'Start'
+        : 'Play solo';
   $('#play').style.fontSize = guest ? '22px' : '';
   $('#play').disabled = guest;
   $('#again').textContent = guest ? 'Waiting for host' : 'Play again';
@@ -6783,18 +6789,23 @@ function roomUI(msg) {
   }
 }
 const canShare = () => touch && !!navigator.share;
+/* one press opens a room; the pop-up only shows while that happens, or if it fails */
 $('#mates').onclick = () => {
-  roomUI();
   $('#friends').hidden = false;
+  if (!net.role) openRoom();
 };
 $('#roomgo').onclick = () => {
+  if (!net.role) return openRoom();
+  $('#friends').hidden = true;
+  leaveRoom();
+};
+function openRoom() {
   audio();
-  if (net.role) return leaveRoom();
   try {
     Notification.requestPermission()?.catch(() => {});
   } catch (e) {}
   host();
-};
+}
 $('#roomx').onclick = () => leaveRoom();
 $('#invite').onclick = async () => {
   const l = $('#roomlink');

@@ -1552,6 +1552,7 @@ body.touch.mixed #board {
     height: 48px;
   }
   .inroom #maps button {
+    z-index: 1;
     margin-top: -22px;
     width: 40px;
     height: 40px;
@@ -1570,5 +1571,43 @@ body.touch.mixed #board {
   #slots i {
     width: 38px;
     border-width: 3px;
+  }
+}
+
+/* the two ways to play, side by side in importance */
+#start {
+  display: grid;
+  gap: 14px;
+}
+#mates {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--custard);
+  font-size: 27px;
+  line-height: 1;
+  box-shadow:
+    0 7px 0 var(--ink),
+    inset 0 6px 0 #ffee9c,
+    inset 0 -7px 0 #e39a00;
+}
+#mates svg {
+  flex: none;
+}
+#mates[hidden] {
+  display: none;
+}
+@media (orientation: portrait), (max-height: 520px) {
+  body:not(.inroom) #start {
+    grid-template-columns: 1fr 1.25fr;
+    gap: 8px;
+  }
+  body:not(.inroom) #start .btn {
+    padding: 0 8px;
+    font-size: clamp(17px, 5vmin, 24px);
+  }
+  #mates {
+    gap: 7px;
   }
 }

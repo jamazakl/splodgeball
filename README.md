@@ -25,7 +25,7 @@ In the repository settings, open Pages, choose "Deploy from a branch", then pick
 
 ## Playing with friends
 
-Press the friends button in the lobby, make a link and send it. The person who made the link hosts: the match runs in their browser, so they need to keep the tab open. If they leave, the room closes.
+Press **Play with friends** in the lobby to open a room, then send the link. The person who made the link hosts: the match runs in their browser, so they need to keep the tab open. If they leave, the room closes.
 
 Browsers connect directly to each other (WebRTC). [PeerJS](https://peerjs.com)'s free public server introduces them, and players' browsers can see each other's IP addresses. Some strict networks block these connections. Hits are judged in each player's own browser, so only play with people you trust not to cheat.
 
