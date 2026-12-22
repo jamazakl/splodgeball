@@ -529,7 +529,10 @@ function tex(w, h, draw, rx, ry) {
   return t;
 }
 
-/* ---------- maps ---------- */
+/* ---------- maps ----------
+   A hop clears about 2.3. Low things are about 1.2 (one hop) and each level above is about 1.2 more, so every
+   surface can be used. Raised routes are 2.9, which leaves room to run underneath. Anything drawn at body
+   height needs a solid, and nothing random may be solid: friends' browsers must agree on the layout. */
 let solids = [],
   world = null,
   pads = [],
@@ -538,7 +541,8 @@ let solids = [],
   nav = [],
   A = 30,
   fly = [];
-const STEP = 0.62,
+const SQ = Math.SQRT1_2,
+  STEP = 0.62,
   HT = 1.7,
   RAD = 0.5;
 const solidB = (x, y, z, w, h, d) =>
@@ -574,9 +578,9 @@ const ramp = (x, z, w, d, h, dir, kind, c, y = 0, slats) => {
   if (slats)
     for (let i = 1; i < L; i += 1.1) {
       const t = i / L - 0.5,
-        g2 = rbox(0.16, 0.09, wd - 0.4, 0.04, 1);
+        g2 = rbox(0.16, 0.05, wd - 0.4, 0.02, 1);
       g2.rotateZ(a);
-      g2.translate(t * al, h / 2 + t * h + 0.03, 0);
+      g2.translate(t * al, h / 2 + t * h + 0.012, 0);
       put(g2, kind, slats, x, y, z, { ry });
     }
 };
@@ -864,8 +868,8 @@ const pot = (x, z, r, h, rt, rim = 0.7, c = '#d9643c') =>
         [rt + rim * 0.45, h],
         [rt + rim * 0.45, h + rim],
         [rt - 0.1, h + rim],
-        [rt - 0.4, h + rim - 0.35],
-        [0, h + rim - 0.35],
+        [rt - 0.25, h + rim - 0.08],
+        [0, h + rim - 0.08],
       ],
       36,
     ),
@@ -1058,8 +1062,9 @@ const MAPS = [
         [2.6, -7.9],
         [1.2, -8.2],
       ]) {
-        put(ball(0.52), 'plastic', '#4a4fc9', x, 0.85, z);
-        put(ring(0.15, 0.06, 6, 10), 'plastic', '#2d2f8f', x, 1.34, z, { rx: PI / 2 });
+        solidC(x, 0.45, z, 0.5, 0.85);
+        put(ball(0.55), 'plastic', '#4a4fc9', x, 0.8, z);
+        put(ring(0.15, 0.06, 6, 10), 'plastic', '#2d2f8f', x, 1.32, z, { rx: PI / 2 });
       }
       const cereal = [
         ['OAT', 'CLOUDS', '#1597c4', '#2fb4de', '#ffdc2b'],
@@ -1068,12 +1073,12 @@ const MAPS = [
         ['BRAN', 'BOATS', '#16a866', '#2ec382', '#ff9416'],
       ];
       rot((p, q, k, d, r) => {
-        let [x, z] = p(20, 8),
-          [w, e] = q(6, 2.4);
+        let [x, z] = p(25.5, 2),
+          [w, e] = q(2.4, 6);
         const [n1, n2, bg, b2, fc] = cereal[k];
         box(x, 0, z, w, 8, e, 'paper', bg, 0.08, 1);
         for (const s of [0, 1]) {
-          const ry = r + s * PI,
+          const ry = r + PI / 2 + s * PI,
             o = 1.215;
           decal(x + sin(ry) * o, 4, z + cos(ry) * o, 5.9, 7.9, ry, (g, w, h) => {
             burstBg(g, w, h, bg, b2);
@@ -1106,7 +1111,7 @@ const MAPS = [
             g.fillStyle = MILK;
             g.fillText('Now with 20% more crumbs', w / 2, h * 0.95);
           });
-          const sy = r + PI / 2 + s * PI;
+          const sy = r + s * PI;
           decal(
             x + sin(sy) * 3.015,
             4,
@@ -1137,79 +1142,123 @@ const MAPS = [
           g.translate(0, 0, 0.6 * s);
           g.rotateX(s * -0.75);
           g.translate(0, 8, s * 1.14);
-          put(g, 'paper', b2, x, 0, z, { ry: r });
+          put(g, 'paper', b2, x, 0, z, { ry: r + PI / 2 });
         }
         /* butter blocks in foil */
         [x, z] = p(19, -14);
         [w, e] = q(6, 6);
-        box(x, 0, z, w, 2.6, e, 'plastic', '#ffe071', 0.22);
+        box(x, 0, z, w, 2.4, e, 'plastic', '#ffe071', 0.22);
         put(
-          rbox(6.16, 1.45, 6.16, 0.2),
+          rbox(6.16, 1.3, 6.16, 0.2),
           'paper',
           (a, b) => (floor((a + b + 9) * 1.1) % 2 ? '#ffffff' : '#4aa3ff'),
           x,
-          0.725,
+          0.65,
           z,
         );
         /* cheese knife ramp */
-        [x, z] = p(12.5, -14);
-        [w, e] = q(7, 3.6);
-        ramp(x, z, w, e, 2.6, d(0), 'metal', '#dfe7ef');
+        [x, z] = p(12.5, -13);
+        [w, e] = q(7, 3.2);
+        ramp(x, z, w, e, 2.4, d(0), 'metal', '#dfe7ef');
+        /* a baguette bridge from the butter to a mug, propped on an egg cup */
+        [x, z] = p(19, -0.65);
+        [w, e] = q(2.6, 20.7);
+        solidB(x, 1.95, z, w, 0.95, e);
+        put(
+          warp(rbox(20.8, 0.97, 2.7, 0.42, 6), (x, y, z) => [
+            x,
+            y,
+            z * (1 - 0.12 * clamp((abs(x) - 8.6) / 1.8, 0, 1) ** 2),
+          ]),
+          'bread',
+          (a, b) => (b > 0.1 ? '#c67726' : '#e9ad5e'),
+          x,
+          2.42,
+          z,
+          { ry: r + PI / 2 },
+        );
+        for (let i = -4; i < 5; i++) {
+          [x, z] = p(19, -0.65 + i * 2.2);
+          put(ball(1, 16, 8), 'bread', '#ffe3ab', x, 2.86, z, { s: [0.5, 0.08, 1.15], ry: r + PI / 2 + 0.5 });
+        }
+        [x, z] = p(19, -1);
+        solidC(x, 0, z, 0.95, 1.95);
+        put(
+          flow(
+            [
+              [0, 0],
+              [1.1, 0.02],
+              [1.05, 0.2],
+              [0.5, 0.45],
+              [0.48, 0.75],
+              [0.85, 1.15],
+              [0.95, 1.6],
+              [0.85, 1.98],
+              [0, 1.98],
+            ],
+            26,
+            30,
+          ),
+          'ceramic',
+          (a, b) => (b > 1.4 && b < 1.6 ? '#2f7bff' : '#ffffff'),
+          x,
+          0,
+          z,
+        );
         /* mugs with tea */
-        [x, z] = p(9.5, 18.5);
+        [x, z] = p(19, 12);
         const mc = [JAM, '#ffcf2e', '#1fb4f5', '#7ed957'][k];
-        solidC(x, 0, z, 2.4, 4.2);
+        solidC(x, 0, z, 2.4, 2.88);
         put(
           turn(
             [
               [0, 0],
               [1.9, 0],
               [2.1, 0.15],
-              [2.4, 0.7],
-              [2.4, 4.05],
-              [2.33, 4.2],
-              [2.18, 4.2],
-              [2.1, 4.05],
-              [2.1, 3.4],
-              [0, 3.4],
+              [2.4, 0.6],
+              [2.4, 2.78],
+              [2.33, 2.9],
+              [2.18, 2.9],
+              [2.1, 2.8],
+              [2.1, 2.5],
+              [0, 2.5],
             ],
             40,
           ),
           'ceramic',
-          (a, b) => ((b > 2.9 && b < 3.35) || (b > 0.9 && b < 1.05) ? MILK : mc),
+          (a, b) => ((b > 1.9 && b < 2.3) || (b > 0.7 && b < 0.85) ? MILK : mc),
           x,
           0,
           z,
         );
         put(
-          new T.CircleGeometry(2.1, 30),
+          new T.CircleGeometry(2.12, 30),
           'gloss',
           ['#a8521a', '#5a2c17', '#a8521a', '#d9924f'][k],
           x,
-          3.75,
+          2.82,
           z,
           { rx: -PI / 2 },
         );
-        const g = ring(1.15, 0.3, 10, 22);
-        g.scale(1, 1.15, 1);
-        g.translate(2.75, 2.1, 0);
-        put(g, 'ceramic', mc, x, 0, z, { ry: r });
+        const g = ring(0.8, 0.28, 10, 22);
+        g.translate(2.5, 1.4, 0);
+        put(g, 'ceramic', mc, x, 0, z, { ry: r - PI / 4 });
+        [x, z] = p(19 + 2.95 * SQ, 12 + 2.95 * SQ);
+        solidC(x, 0, z, 0.55, 2.4);
+        /* sugar lump steps up to the mug */
         for (const [u, h] of [
-          [5, 1.25],
-          [3, 2.5],
-          [0.8, 1.25],
+          [24.5, 1.25],
+          [22.5, 2.5],
         ]) {
-          [x, z] = p(u, 24);
-          solidB(x, 0, z, 1.9, h, 1.9);
+          [x, z] = p(u, 12);
+          solidB(x, 0, z, 1.95, h, 1.95);
           for (let i = 0; i < h; i += 1.25)
-            put(rbox(1.9, 1.25, 1.9, 0.11), 'sugar', i ? '#fff' : '#fff3e4', x, i + 0.625, z, {
-              ry: i ? 0.12 : 0,
-            });
+            put(rbox(1.95, 1.25, 1.95, 0.11), 'sugar', i ? '#fff' : '#fff3e4', x, i + 0.625, z);
         }
         /* a slice of toast on its edge, jam side out */
-        [x, z] = p(13, 1.5);
-        [w, e] = q(1.2, 5);
-        solidB(x, 0, z, w, 2.1, e);
+        [x, z] = p(13, 3.5);
+        [w, e] = q(1.2, 4);
+        solidB(x, 0, z, w, 1.28, e);
         {
           const s = new T.Shape();
           s.moveTo(-2.3, 0);
@@ -1228,16 +1277,19 @@ const MAPS = [
             x,
             0,
             z,
-            { ry: r + PI / 2 },
+            { ry: r + PI / 2, s: [0.83, 0.605, 1] },
           );
           const g = pool(0.85, 0.1, 6, 0.16, k);
           g.rotateX(PI / 2);
           g.scale(1.9, 0.85, 1);
           g.translate(0, 1.05, 0.6);
-          put(g, 'slime', [JAM, '#ff9416', JAM, '#8b3fd6'][k], x, 0, z, { ry: r - PI / 2 });
+          put(g, 'slime', [JAM, '#ff9416', JAM, '#8b3fd6'][k], x, 0, z, {
+            ry: r - PI / 2,
+            s: [0.83, 0.605, 1],
+          });
         }
         /* biscuits */
-        [x, z] = p(25.5, -3);
+        [x, z] = p(15.9, -4.5);
         solidB(x, 0, z, 3, 1.2, 3);
         for (let i = 0; i < 2; i++) {
           put(rbox(3 - i * 0.1, 0.5, 3 - i * 0.1, 0.14), 'bread', '#eab160', x, 0.25 + i * 0.7, z, {
@@ -1303,61 +1355,21 @@ const MAPS = [
             g.fillText('SAUCE', w * (0.35 + i * 0.5), h * 0.74);
           }
         });
-        [x, z] = p(25, 17);
+        [x, z] = p(24.5, 18.5);
         pad(x, z, 0, 16, [JAM, '#ff9416', '#8b5cf6', '#12c9a4'][k]);
         [x, z] = p(19, -14);
-        picks.push({ x, z, y: 2.6, k: k % 2 ? 'fizz' : 'jam' });
+        picks.push({ x, z, y: 2.4, k: k % 2 ? 'fizz' : 'jam' });
         [x, z] = p(8, 11);
         picks.push({ x, z, y: 0, k: 'jam' });
-        for (let i = 0; i < 7; i++) {
-          [x, z] = p(rr(15, 27), rr(9.5, 15));
-          put(ring(0.36, 0.16, 8, 16), 'bread', pick(['#f0b050', '#e79a35']), x, 0.17, z, {
-            rx: PI / 2 + rr(-0.1, 0.1),
-          });
-        }
       });
-      /* baguette bridges on egg cups */
-      for (const s of [1, -1]) {
-        solidB(0, 3.6, 19 * s, 30, 1.1, 2.6);
-        put(
-          warp(rbox(30, 1.25, 2.7, 0.6, 6), (x, y, z) => {
-            const k = 1 - 0.42 * clamp((abs(x) - 11) / 4, 0, 1) ** 2;
-            return [x, y * (y < 0 ? 0.95 : 1), z * k];
-          }),
-          'bread',
-          (a, b, c) => (b > 0.1 ? '#c67726' : '#e9ad5e'),
-          0,
-          4.12,
-          19 * s,
-        );
-        for (let i = -5; i < 6; i++)
-          put(ball(1, 16, 8), 'bread', '#ffe3ab', i * 2.4, 4.66, 19 * s, { s: [0.5, 0.12, 1.15], ry: 0.5 });
-        for (const u of [1, -1]) {
-          solidC(u * 13.5, 0, s * 21.2, 0.9, 3.6);
-          put(
-            flow(
-              [
-                [0, 0],
-                [1.1, 0.02],
-                [1.05, 0.25],
-                [0.4, 0.7],
-                [0.38, 1.4],
-                [0.85, 2.1],
-                [0.95, 2.9],
-                [0.85, 3.6],
-                [0, 3.6],
-              ],
-              26,
-              30,
-            ),
-            'ceramic',
-            (a, b) => (b > 2.6 && b < 2.9 ? '#2f7bff' : '#ffffff'),
-            u * 13.5,
-            0,
-            s * 21.2,
-          );
-          ramp(u * 17.6, s * 19, 5.3, 2.6, 2.1, u > 0 ? 1 : 0, 'metal', '#dfe7ef', 2.6);
-        }
+      /* spilt cereal, wherever there is clear table */
+      for (let i = 0; i < 34; i++) {
+        const x = rr(-27, 27),
+          z = rr(-27, 27);
+        if (hypot(x, z) < 11 || solids.some((s) => over(s, x, z, 0.6))) continue;
+        put(ring(0.36, 0.16, 8, 16), 'bread', pick(['#f0b050', '#e79a35']), x, 0.17, z, {
+          rx: PI / 2 + rr(-0.1, 0.1),
+        });
       }
       picks.push({ x: 0, z: 0, y: 3.2, k: 'sugar' });
       spots = [
@@ -1654,7 +1666,7 @@ const MAPS = [
       rot((p, q, k, d, r) => {
         let x, z, w, e;
         const g4 = gl[k];
-        [x, z] = p(17, 6);
+        [x, z] = p(13.5, 1);
         solidC(x, 0, z, 2.3, 7);
         solidC(x, 7, z, 0.8, 1.5);
         put(
@@ -1712,19 +1724,16 @@ const MAPS = [
         });
         [x, z] = p(20, -12);
         [w, e] = q(8, 6);
-        solidB(x, 0, z, w, 3, e);
-        put(rbox(w, 2.35, e, 0.5, 4), 'sponge', '#ffc93c', x, 1.18, z);
-        put(rbox(w + 0.04, 0.75, e + 0.04, 0.3, 3), 'cloth', k % 2 ? '#ff5c93' : '#2fc08a', x, 2.63, z);
-        [x, z] = p(12, -12);
-        [w, e] = q(8, 3.4);
-        ramp(x, z, w, e, 3, d(0), 'cloth', (a) => (floor((a + 20) / 0.9) % 2 ? '#ff5c93' : '#ffb3cd'));
-        [x, z] = p(20, -12);
-        [w, e] = q(3, 2);
-        box(x, 3, z, w, 1, e, 'gloss', k % 2 ? '#ffd9ec' : '#b9f27c', 0.38, 5);
-        put(rbox(w * 0.6, 0.1, e * 0.5, 0.05), 'gloss', k % 2 ? '#ffc0dd' : '#a2e35c', x, 4, z);
-        [x, z] = p(9, 12);
+        solidB(x, 0, z, w, 2.4, e);
+        put(rbox(w, 1.85, e, 0.45, 4), 'sponge', '#ffc93c', x, 0.93, z);
+        put(rbox(w + 0.04, 0.66, e + 0.04, 0.28, 3), 'cloth', k % 2 ? '#ff5c93' : '#2fc08a', x, 2.07, z);
+        [x, z] = p(12.25, -12);
+        [w, e] = q(7.5, 3.4);
+        ramp(x, z, w, e, 2.4, d(0), 'cloth', (a) => (floor((a + 20) / 0.9) % 2 ? '#ff5c93' : '#ffb3cd'));
+        /* soap, a step up to the back of the sponge */
+        [x, z] = p(20, -16.55);
         [w, e] = q(5, 3);
-        box(x, 0, z, w, 1.3, e, 'gloss', ['#b9f27c', '#ffd0e6', '#ffe38a', '#c9b8ff'][k], 0.6, 5);
+        box(x, 0, z, w, 1.2, e, 'gloss', ['#b9f27c', '#ffd0e6', '#ffe38a', '#c9b8ff'][k], 0.6, 5);
         {
           const m = mesh(
             new T.PlaneGeometry(3, 1.2),
@@ -1739,44 +1748,44 @@ const MAPS = [
               }),
             }),
             x,
-            1.315,
+            1.215,
             z,
             world,
           );
           m.rotation.set(-PI / 2, 0, r);
         }
         /* folded flannels */
-        [x, z] = p(12.5, 13);
+        [x, z] = p(-2.35, 20.5);
         [w, e] = q(2.6, 3);
-        solidB(x, 0, z, w, 2.6, e);
-        for (let i = 0; i < 4; i++)
+        solidB(x, 0, z, w, 1.28, e);
+        for (let i = 0; i < 2; i++)
           put(
             rbox(w, 0.64, e, 0.28, 4),
             'cloth',
-            ['#ffffff', '#ff8fb5', '#ffffff', '#6fd3ea'][i],
+            ['#ffffff', k % 2 ? '#ff8fb5' : '#6fd3ea'][i],
             x + rr(-0.06, 0.06),
             0.33 + i * 0.645,
             z,
             { ry: rr(-0.03, 0.03) },
           );
         /* nail brush */
-        [x, z] = p(13, -1.5);
+        [x, z] = p(25.5, -4);
         [w, e] = q(1.4, 6);
-        solidB(x, 0, z, w, 2.4, e);
-        put(rbox(w, 1.1, e, 0.45, 4), 'wood', '#d98e4a', x, 1.85, z);
+        solidB(x, 0, z, w, 1.25, e);
+        put(rbox(w, 0.62, e, 0.28, 4), 'wood', '#d98e4a', x, 0.94, z);
         for (let i = 0; i < 11; i++)
           for (let j = 0; j < 3; j++) {
-            const [a, b] = p(13 + (j - 1) * 0.4, -1.5 + (i - 5) * 0.5);
-            put(rod(0.17, 0.14, 1.4, 7), 'cloth', i % 2 ? '#fffaf0' : '#8fe0f2', a, 0.7, b);
+            const [a, b] = p(25.5 + (j - 1) * 0.4, -4 + (i - 5) * 0.5);
+            put(rod(0.17, 0.14, 0.7, 7), 'cloth', i % 2 ? '#fffaf0' : '#8fe0f2', a, 0.35, b);
           }
         /* caddy shelf */
-        [x, z] = p(2, 21);
-        [w, e] = q(9, 4);
-        box(x, 3.3, z, w, 0.8, e, 'ceramic', '#ffffff', 0.3, 4);
-        put(rbox(w + 0.1, 0.18, e + 0.1, 0.09), 'gloss', '#29b7d6', x, 3.62, z);
+        [x, z] = p(4, 20.5);
+        [w, e] = q(10, 3.6);
+        box(x, 2.1, z, w, 0.8, e, 'ceramic', '#ffffff', 0.3, 4);
+        put(rbox(w + 0.1, 0.18, e + 0.1, 0.09), 'gloss', '#29b7d6', x, 2.45, z);
         for (const s of [-1, 1]) {
-          const [a, b] = p(2 + s * 3.6, 21);
-          solidC(a, 0, b, 0.7, 3.3);
+          const [a, b] = p(4 + s * 3.8, 20.5);
+          solidC(a, 0, b, 0.75, 2.1);
           put(
             turn(
               [
@@ -1784,10 +1793,10 @@ const MAPS = [
                 [1, 0],
                 [1, 0.2],
                 [0.55, 0.45],
-                [0.5, 2.7],
-                [0.75, 3.1],
-                [0.75, 3.35],
-                [0, 3.35],
+                [0.5, 1.6],
+                [0.75, 1.9],
+                [0.75, 2.15],
+                [0, 2.15],
               ],
               22,
             ),
@@ -1798,13 +1807,10 @@ const MAPS = [
             b,
           );
         }
-        [x, z] = p(9.6, 21);
-        [w, e] = q(6.4, 3);
-        ramp(x, z, w, e, 4.1, d(1), 'cloth', (a) => (floor((a + 20) / 0.8) % 2 ? '#29b7d6' : '#e8fbff'));
-        /* towel stack and a loo roll */
+        /* folded towels in the corner, with a loo roll to climb them */
         [x, z] = p(25, 24);
-        solidB(x, 0, z, 4, 5, 4);
-        for (let i = 0; i < 4; i++)
+        solidB(x, 0, z, 4, 2.5, 4);
+        for (let i = 0; i < 2; i++)
           put(
             rbox(4, 1.24, 4, 0.55, 4),
             'cloth',
@@ -1814,60 +1820,70 @@ const MAPS = [
             z,
             { ry: rr(-0.05, 0.05) },
           );
-        [x, z] = p(25, 17);
-        solidB(x, 0, z, 3, 1.3, 3);
-        put(
-          turn(
-            [
-              [0.45, 0.02],
-              [1.42, 0],
-              [1.5, 0.1],
-              [1.5, 1.2],
-              [1.42, 1.3],
-              [0.45, 1.28],
-              [0.45, 0.02],
-            ],
-            34,
-          ),
-          'paper',
-          (a, b) => (hypot(a, 0) < 0.5 ? '#fff' : '#fff'),
-          x,
-          0,
-          z,
-        );
-        put(
-          turn(
-            [
-              [0.4, 0],
-              [0.46, 0],
-              [0.46, 1.31],
-              [0.4, 1.31],
-              [0.4, 0],
-            ],
-            20,
-          ),
-          'paper',
-          '#c99b68',
-          x,
-          0,
-          z,
-        );
-        [x, z] = p(25, 3);
-        pad(x, z, 0, 17, ['#1fb4f5', '#ff78c4', '#a6ec12', '#ffb01f'][k]);
-        [x, z] = p(2, 21);
-        picks.push({ x, z, y: 4.1, k: k % 2 ? 'fizz' : 'jam' });
-        [x, z] = p(11, -5);
-        picks.push({ x, z, y: 0, k: k % 2 ? 'jam' : 'sugar' });
-        /* foam drifts */
         for (const [u, v] of [
-          [28, -24],
-          [27.8, 10],
-          [4.5, 27.5],
+          [25, 20.4],
+          [14, -5.5],
         ]) {
           [x, z] = p(u, v);
-          for (let i = 0; i < 13; i++) {
-            const s = rr(0.35, 1);
-            put(ball(s, 12, 9), 'gloss', '#ffffff', x + rr(-1.4, 1.4), s * 0.5, z + rr(-1.4, 1.4));
+          solidC(x, 0, z, 1.5, 1.2);
+          put(
+            turn(
+              [
+                [0.45, 0.02],
+                [1.42, 0],
+                [1.5, 0.1],
+                [1.5, 1.1],
+                [1.42, 1.2],
+                [0.45, 1.18],
+                [0.45, 0.02],
+              ],
+              34,
+            ),
+            'paper',
+            '#fff',
+            x,
+            0,
+            z,
+          );
+          put(
+            turn(
+              [
+                [0, 1.12],
+                [0.4, 1.12],
+                [0.4, 1.21],
+                [0.46, 1.21],
+                [0.46, 1.1],
+              ],
+              20,
+            ),
+            'paper',
+            '#c99b68',
+            x,
+            0,
+            z,
+          );
+        }
+        [x, z] = p(26, 5);
+        pad(x, z, 0, 17, ['#1fb4f5', '#ff78c4', '#a6ec12', '#ffb01f'][k]);
+        [x, z] = p(4, 20.5);
+        picks.push({ x, z, y: 2.9, k: k % 2 ? 'fizz' : 'jam' });
+        [x, z] = p(10.4, -5.5);
+        picks.push({ x, z, y: 0, k: k % 2 ? 'jam' : 'sugar' });
+        /* foam drifts, firm enough to stand on */
+        for (const [u, v] of [
+          [27.6, -19],
+          [27.6, 12],
+          [7, 27.6],
+        ]) {
+          [x, z] = p(u, v);
+          solidC(x, 0, z, 1.3, 0.95);
+          put(ball(1.25, 20, 14), 'gloss', '#ffffff', x, 0.1, z, { s: [1, 0.7, 1] });
+          for (let i = 0; i < 14; i++) {
+            const a = i * 2.4,
+              t = i / 14,
+              q = 1.15 * sqrt(1 - t * 0.85),
+              s = lerp(0.42, 0.3, t);
+            put(ball(s, 12, 9), 'gloss', '#ffffff', x + cos(a) * q, lerp(0.25, 0.68, t), z + sin(a) * q);
           }
         }
       });
@@ -2035,20 +2051,21 @@ const MAPS = [
       scene.fog = new T.Fog('#4e43a5', 42, 210);
       light('#a7b4ff', '#8a45a5', 1.5, '#c3d3ff', 2.3, -30, 44, -24, 2);
       walls();
-      solidC(0, 0, 0, 6, 3.4);
-      solidC(0, 3.4, 0, 6.6, 0.8);
-      solidC(0, 4.2, 0, 0.9, 6);
+      /* the big pot in the middle, with a ramp on two sides and mushroom steps on the others */
+      solidC(0, 0, 0, 5.9, 2.2);
+      solidC(0, 2.2, 0, 6.6, 0.8);
+      solidC(0, 3, 0, 1.6, 6);
       put(
         turn(
           [
             [0, 0],
             [4.8, 0],
             [5, 0.2],
-            [5.95, 3.4],
-            [6.6, 3.4],
-            [6.6, 4.1],
-            [6.45, 4.2],
-            [0, 4.2],
+            [5.95, 2.2],
+            [6.6, 2.2],
+            [6.6, 2.9],
+            [6.45, 3],
+            [0, 3],
           ],
           52,
         ),
@@ -2059,42 +2076,63 @@ const MAPS = [
         0,
       );
       put(
-        new T.CylinderGeometry(5.65, 5.35, 0.7, 52, 1, true),
+        new T.CylinderGeometry(5.74, 5.4, 0.7, 52, 1, true),
         'gloss',
         (x, y, z) => (floor(atan2(z, x) * 6) % 2 ? CUST : '#1fb4f5'),
         0,
-        1.9,
+        1.3,
         0,
       );
-      solidC(0, 9.8, 0, 5.7, 2.2);
-      shroom(0, 0, 4.1, 5.9, 6, '#ff3f8f');
+      solidC(0, 8.6, 0, 5.7, 2.2);
+      shroom(0, 0, 2.9, 5.9, 6, '#ff3f8f');
       for (let i = 0; i < 9; i++) {
-        const a = i * 0.7;
+        const a = i * 0.7,
+          q = rr(2.4, 5.2);
         put(
-          leaf(rr(1, 1.8), 0.35, 0.8),
+          leaf(rr(0.5, 0.9), 0.25, 0.8),
           'leaf',
           pick(['#59c94f', '#8be04a']),
-          cos(a) * rr(2, 5),
-          4.15,
-          sin(a) * rr(2, 5),
-          { ry: a * 3, rx: -0.4 },
+          cos(a) * q,
+          2.98,
+          sin(a) * q,
+          {
+            ry: a * 3,
+            rx: -0.4,
+          },
         );
       }
       for (const [z, dir] of [
-        [10.6, 3],
-        [-10.6, 2],
+        [10.7, 3],
+        [-10.7, 2],
       ])
-        ramp(0, z, 3.2, 10, 4.1, dir, 'wood', '#c88a54', 0, '#a2683a');
+        ramp(0, z, 3.2, 9, 3, dir, 'wood', '#c88a54', 0, '#a2683a');
+      /* seed trays: soil, then mushroom caps, then the pot */
+      for (const s of [1, -1]) {
+        const x = s * 10.6;
+        solidB(x, 0, 0, 4.4, 1.15, 9);
+        put(rbox(4.4, 1.1, 9, 0.18), 'plastic', '#1f8f7c', x, 0.55, 0);
+        put(rbox(4.5, 0.24, 9.1, 0.1), 'plastic', '#29ad97', x, 1.03, 0);
+        put(rbox(3.9, 0.1, 8.5, 0.04), 'soil', '#5b382f', x, 1.12, 0);
+        for (let i = -1; i < 2; i++) {
+          solidC(x - s * 0.7, 0, i * 2.8, 1.2, 2.25);
+          shroom(x - s * 0.7, i * 2.8, 1.15, 0.6, 1.3, s > 0 ? '#23e0c0' : '#ff6fd0');
+        }
+        for (let i = 0; i < 10; i++)
+          put(leaf(rr(0.35, 0.6), 0.2, 0.7), 'leaf', '#8be04a', x + s * 1.6, 1.15, rr(-4, 4), {
+            ry: rr(0, 6),
+            rx: -0.3,
+          });
+      }
       rot((p, q, k, d, r) => {
         let x, z, w, e;
-        [x, z] = p(17, 15);
-        solidC(x, 0, z, 3.2, 3.2);
-        solidC(x, 3.2, z, 3.5, 0.6);
-        solidC(x, 3.8, z, 0.5, 3.4);
-        pot(x, z, 2.5, 3.2, 3.05, 0.6, ['#dd6b42', '#2aa7a0', '#e8b13a', '#b45ad0'][k]);
-        put(rod(0.18, 0.35, 3.4), 'leaf', '#4aa53f', x, 5.4, z);
-        plant(x, 3.7, z, 8, 4.2, 1.7, ['#3fae49', '#59c94f', '#2f8f55'], '', 0.8);
-        plant(x, 6.2, z, 9, 3.2, 1.4, ['#59c94f', '#8be04a'], '', 0.6);
+        [x, z] = p(13, 13);
+        solidC(x, 0, z, 2.75, 1.8);
+        solidC(x, 1.8, z, 3.1, 0.55);
+        solidC(x, 2.35, z, 0.45, 3.4);
+        pot(x, z, 2.3, 1.75, 2.85, 0.6, ['#dd6b42', '#2aa7a0', '#e8b13a', '#b45ad0'][k]);
+        put(rod(0.18, 0.35, 3.4), 'leaf', '#4aa53f', x, 3.95, z);
+        plant(x, 2.3, z, 8, 3.4, 1.5, ['#3fae49', '#59c94f', '#2f8f55'], '', 1);
+        plant(x, 4.8, z, 9, 3.2, 1.4, ['#59c94f', '#8be04a'], '', 0.6);
         for (let i = 0; i < 4; i++) {
           const a = i * 1.7 + k;
           put(
@@ -2102,63 +2140,36 @@ const MAPS = [
             'gloss',
             ['#ff3a48', '#ffcf2e', '#ff78c4', '#ff9416'][k],
             x + cos(a) * 1.3,
-            5.6 + i * 0.5,
+            4.5 + i * 0.4,
             z + sin(a) * 1.3,
           );
         }
-        /* seed trays */
-        [x, z] = p(18, -6);
-        [w, e] = q(9, 5);
-        solidB(x, 0, z, w, 1.3, e);
-        put(rbox(w, 1.3, e, 0.18), 'plastic', '#1f8f7c', x, 0.65, z);
-        put(rbox(w + 0.3, 0.24, e + 0.3, 0.1), 'plastic', '#29ad97', x, 1.2, z);
-        {
-          const [a, b] = q(8.4, 4.4);
-          solidB(x, 1.3, z, a, 0.12, b);
-          put(rbox(a, 0.12, b, 0.05), 'soil', '#5b382f', x, 1.36, z);
-        }
+        /* benches: a ramp at one end, a crate at the other, and room to run underneath */
+        [x, z] = p(20, 10);
+        [w, e] = q(4, 12);
+        solidB(x, 2.1, z, w, 0.8, e);
         for (let i = -1; i < 2; i++) {
-          const [a, b] = p(18 + i * 2.8, -6),
-            h = 2 + i * 0.3,
-            cr = 1.3;
-          solidC(a, 0, b, 0.4, 3.4 + i * 0.25);
-          solidC(a, 3.2 + i * 0.25, b, 1.24, 0.64);
-          shroom(a, b, 1.4, h, cr, ['#23e0c0', '#ffc21c', '#ff6fd0', '#9be82e'][k]);
+          const [a, b] = p(20 + i * 1.36, 10),
+            [u, v] = q(1.28, 12);
+          put(rbox(u, 0.7, v, 0.12), 'wood', ['#c98a52', '#bd7d47', '#d4965d'][i + 1], a, 2.55, b);
         }
-        for (let i = 0; i < 8; i++) {
-          const [a, b] = p(18 + rr(-4, 4), -6 + (i % 2 ? 1.7 : -1.7));
-          put(leaf(rr(0.5, 0.9), 0.25, 0.7), 'leaf', '#8be04a', a, 1.4, b, { ry: rr(0, 6), rx: -0.3 });
-        }
-        {
-          const [a, b] = p(14.2, -3.9);
-          put(rbox(0.12, 2, 0.5, 0.05, 1), 'wood', '#f3dcae', a, 2, b, { ry: r });
-        }
-        /* benches */
-        [x, z] = p(11, -20);
-        [w, e] = q(12, 4);
-        solidB(x, 3.4, z, w, 0.8, e);
-        for (let i = -1; i < 2; i++) {
-          const [a, b] = p(11, -20 + i * 1.36),
-            [u, v] = q(12, 1.28);
-          put(rbox(u, 0.7, v, 0.12), 'wood', ['#c98a52', '#bd7d47', '#d4965d'][i + 1], a, 3.85, b);
-        }
-        put(rbox(...((u) => [u[0], 0.3, u[1]])(q(11, 0.5)), 0.08), 'wood', '#8d5237', x, 3.35, z);
         for (const s of [-1, 1]) {
-          const [a, b] = p(11 + s * 5, -20);
-          solidB(a, 0, b, 1.4, 3.4, 1.4);
-          put(rbox(1.3, 3.4, 1.3, 0.12), 'wood', '#8d5237', a, 1.7, b);
-          const [u, v] = q(1.3, 3.8);
-          put(rbox(u, 0.4, v, 0.1), 'wood', '#8d5237', a, 3.2, b);
+          const [a, b] = p(20, 10 + s * 5);
+          solidB(a, 0, b, 1.3, 2.1, 1.3);
+          put(rbox(1.3, 2.2, 1.3, 0.12), 'wood', '#8d5237', a, 1.1, b);
+          const [u, v] = q(3.8, 1.3);
+          put(rbox(u, 0.3, v, 0.1), 'wood', '#8d5237', a, 2.08, b);
         }
-        [x, z] = p(1, -20);
-        [w, e] = q(8.2, 3);
-        ramp(x, z, w, e, 4.2, d(0), 'wood', '#c88a54', 0, '#a2683a');
+        [x, z] = p(20, 0);
+        [w, e] = q(3, 8);
+        ramp(x, z, w, e, 2.9, d(2), 'wood', '#c88a54', 0, '#a2683a');
         /* crates */
-        for (const [u, h] of [
-          [26.5, 1.3],
-          [23, 2.6],
+        for (const [u, v, h] of [
+          [20, 17.55, 1.3],
+          [26.5, -22, 1.3],
+          [26.5, -25.05, 2.5],
         ]) {
-          [x, z] = p(u, -20);
+          [x, z] = p(u, v);
           solidB(x, 0, z, 3, h, 3);
           put(rbox(2.8, h - 0.06, 2.8, 0.05, 1), 'wood', '#5b3a86', x, h / 2, z);
           const n = h > 2 ? 3 : 2,
@@ -2167,21 +2178,26 @@ const MAPS = [
             put(rbox(3, sl - 0.14, 3, 0.07, 1), 'wood', i % 2 ? '#8b5fd0' : '#9d72e0', x, sl * (i + 0.5), z);
           for (const a of [1, -1])
             for (const b of [1, -1])
-              put(rbox(0.35, h, 0.35, 0.07, 1), 'wood', '#754bb8', x + a * 1.42, h / 2, z + b * 1.42);
+              put(rbox(0.35, h, 0.35, 0.07, 1), 'wood', '#754bb8', x + a * 1.36, h / 2, z + b * 1.36);
         }
-        /* a wedge of old cheese, forgotten */
-        [x, z] = p(11, 4.5);
-        [w, e] = q(1.6, 5);
-        box(x, 0, z, w, 2.3, e, 'sponge', '#ffc83d', 0.2);
-        [x, z] = p(26, 5);
+        /* wedges of old cheese, forgotten: low cover */
+        for (const [u, v, a, b] of [
+          [14.6, -7.5, 5, 1.6],
+          [26, 13, 1.6, 5],
+        ]) {
+          [x, z] = p(u, v);
+          [w, e] = q(a, b);
+          box(x, 0, z, w, 1.2, e, 'sponge', '#ffc83d', 0.18);
+        }
+        [x, z] = p(26, 3.5);
         pad(x, z, 0, 17, ['#23e0c0', '#ff6fd0', '#ffc21c', '#a6ec12'][k]);
-        [x, z] = p(11, -20);
-        picks.push({ x, z, y: 4.2, k: ['jam', 'fizz', 'sugar', 'fizz'][k] });
-        [x, z] = p(9, 11);
+        [x, z] = p(20, 10);
+        picks.push({ x, z, y: 2.9, k: ['jam', 'fizz', 'sugar', 'fizz'][k] });
+        [x, z] = p(8.5, 8.5);
         picks.push({ x, z, y: 0, k: 'jam' });
         for (let i = 0; i < 4; i++) {
           [x, z] = p(rr(-28, 28), 29.6);
-          const h = rr(0.5, 1.3);
+          const h = rr(0.25, 0.5);
           put(
             flow(
               [
@@ -2231,13 +2247,14 @@ const MAPS = [
             );
         });
         [x, z] = p(30.5, 30.5);
+        solidB(x, 0, z, 1.2, 15, 1.2);
         put(rbox(1.2, 15, 1.2, 0.3), 'wood', '#6b3f92', x, 7.5, z);
       });
       spots = [
-        [4, 8],
-        [11, -20],
-        [-11, 20],
-        [20, -12],
+        [4.5, 11],
+        [20, 10],
+        [-20, -10],
+        [20, -11],
       ];
       ground(
         tex(
@@ -2338,8 +2355,9 @@ const MAPS = [
         put(ring(r, 0.8, 6, 64), 'metal:f', '#8d86e8', 0, y, 0, { rx: PI / 2 });
       for (let i = 0; i < 22; i++) {
         const a = (i / 22) * 6.283,
-          x = cos(a) * rr(48, 60),
-          z = sin(a) * rr(48, 60);
+          q = rr(54, 62),
+          x = cos(a) * q,
+          z = sin(a) * q;
         if (i % 2)
           plant(x, -4, z, 10, rr(16, 26), rr(4, 6), ['#2a7f78', '#2f9a7a', '#3a6fa8', '#4b56b8'], ':f', 0.5);
         else shroom(x, z, -6, rr(8, 20), rr(5, 9), pick(['#ff4fa0', '#23c8d8', '#8f5cff', '#ff9a3c']));
@@ -2476,6 +2494,14 @@ const sees = (a, b) => {
     d = hypot(dx, dy, dz) || 1;
   return march(a.x, y0, a.z, dx / d, dy / d, dz / d, d, 0.6) >= d;
 };
+/* which way the top of a solid faces: straight up, unless it is a ramp */
+function topN(s) {
+  if (s?.t !== 'r') return [0, 1, 0];
+  const run = s.dir < 2 ? s.x1 - s.x0 : s.z1 - s.z0,
+    g = ((s.y1 - s.y0) / run) * (s.dir % 2 ? 1 : -1),
+    l = hypot(g, 1);
+  return s.dir < 2 ? [g / l, 1 / l, 0] : [0, 1 / l, g / l];
+}
 function normal(s, x, y, z) {
   if (!s || s === 1) return [0, 1, 0];
   const t = topAt(s, x, z);
@@ -2489,8 +2515,11 @@ function normal(s, x, y, z) {
     [s.x1 - x, [1, 0, 0]],
     [z - s.z0, [0, 0, -1]],
     [s.z1 - z, [0, 0, 1]],
-    [t - y, [0, 1, 0]],
   ];
+  /* the foot of a ramp has no face of its own */
+  if (s.t === 'r') c.splice([0, 1, 2, 3][s.dir], 1);
+  const up = topN(s);
+  c.push([(t - y) * up[1], up]);
   if (s.y0 > 0) c.push([y - s.y0, [0, -1, 0]]);
   return c.sort((a, b) => a[0] - b[0])[0][1];
 }
@@ -3641,7 +3670,6 @@ function splat(x, y, z, n, s, c) {
   m.setColorAt(i, C.set(c));
   m.instanceColor.needsUpdate = true;
 }
-const topAt2 = (s, x, z) => (s === 1 ? 0 : topAt(s, x, z));
 /* shrink a splat so it does not hang over the edge of what it landed on */
 function fit(s, x, y, z, n, q) {
   if (!s || s === 1) return q;
@@ -3654,6 +3682,25 @@ function fit(s, x, y, z, n, q) {
     else m = min(m, n[0] ? min(z - s.z0, s.z1 - z) : min(x - s.x0, s.x1 - x));
   }
   return min(q, max(0.16, m * 1.05));
+}
+/* the highest surface at x, z that is not above y (give or take a step) */
+function under(x, y, z) {
+  let h = 0,
+    s = 1;
+  for (const q of solids)
+    if (over(q, x, z, 0)) {
+      const t = topAt(q, x, z);
+      if (t <= y + 0.6 && t > h) {
+        h = t;
+        s = q;
+      }
+    }
+  return { y: h, s, n: topN(s) };
+}
+/* a splat on whatever is below, lying along it */
+function splatDown(x, y, z, q, c) {
+  const f = under(x, y, z);
+  splat(x, f.y, z, f.n, fit(f.s, x, f.y, z, f.n, q), c);
 }
 function burst(x, y, z, c, n, sp, sz = 0.13) {
   for (let i = 0; i < n && bits.length < NP; i++) {
@@ -3722,8 +3769,12 @@ function drawPools(dt) {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.z += b.vz * dt;
-    if (b.t <= 0 || b.y < 0) {
-      if (b.y < 0 && rnd() < 0.4) splat(b.x, 0, b.z, [0, 1, 0], b.s * 2.6, b.c);
+    if (b.t <= 0) return false;
+    const hit = b.vy < 0 && inside(b.x, b.y, b.z);
+    if (hit) {
+      /* droplets mark whatever they land on; the ones that hit a side just go */
+      if (rnd() < 0.4 && (hit === 1 || topAt(hit, b.x, b.z) - b.y < 0.4))
+        splatDown(b.x, b.y, b.z, b.s * 2.6, b.c);
       return false;
     }
     if (k >= NP) return false;
@@ -4796,7 +4847,7 @@ function blast(g, x, y, z, s) {
     for (let i = 0; i < 4; i++) {
       const a = x + rr(-1.8, 1.8),
         b = z + rr(-1.8, 1.8);
-      if (s === 1 || over(s, a, b, 0)) splat(a, topAt2(s, a, b), b, n, fit(s, a, y, b, n, rr(0.3, 0.8)), g.c);
+      splatDown(a, y, b, rr(0.3, 0.8), g.c);
     }
   }
 }
@@ -4853,8 +4904,10 @@ function stepGlobs(dt) {
         }
         if (s.edge && y > 3.3) {
           if (T_.lob) burst(x, y, z, g.c, 8, 4);
-        } else if (T_.lob) blast(g, px + nn[0] * 0.1, py + nn[1] * 0.02, pz + nn[2] * 0.1, s);
-        else {
+        } else if (T_.lob) {
+          const o = nn[1] > 0 ? 0.02 : 0.1;
+          blast(g, px + nn[0] * o, py + nn[1] * o, pz + nn[2] * o, s);
+        } else {
           splat(px, py, pz, nn, fit(s, px, py, pz, nn, T_.sp * rr(0.6, 1.2)), g.c);
           burst(px + nn[0] * 0.1, py + nn[1] * 0.1, pz + nn[2] * 0.1, g.c, 2, 2.5, 0.08);
           if (rnd() < 0.5) sfx.splat(dv(x, z) * 0.45);
@@ -4919,8 +4972,7 @@ function pop(e, by, self) {
   e.resp = now + 2.6;
   e.m.visible = false;
   burst(e.x, e.y + 0.8, e.z, e.color, 34, 8, 0.22);
-  for (let i = 0; i < 5; i++)
-    splat(e.x + rr(-1.4, 1.4), topBelow(e), e.z + rr(-1.4, 1.4), [0, 1, 0], rr(0.4, 1.2), e.color);
+  for (let i = 0; i < 5; i++) splatDown(e.x + rr(-1.4, 1.4), e.y, e.z + rr(-1.4, 1.4), rr(0.4, 1.2), e.color);
   sfx.splat(dv(e.x, e.z));
   if (!self && by !== e) {
     by.pops++;
@@ -4948,16 +5000,6 @@ function pop(e, by, self) {
   by === e ? feed(`${e.name} went splat`) : feed(by, e, by.w, by === P || e === P);
   board();
 }
-const topBelow = (e) => {
-  let g = 0;
-  for (const s of solids)
-    if (over(s, e.x, e.z, 0)) {
-      const t = topAt(s, e.x, e.z);
-      if (t <= e.y + 0.6 && t > g) g = t;
-    }
-  return g;
-};
-
 /* ---------- movement ---------- */
 function move(e, wx, wz, jump, slide, dt) {
   const l = hypot(wx, wz);
@@ -5636,7 +5678,9 @@ function visuals(dt) {
     });
     u.sm.emissiveIntensity = e.guard > 0 ? 0.7 + 0.3 * sin(now * 20) : e.wob > 0.2 ? 0.55 : 0.1;
     blink(u, dt);
-    u.sh.position.y = topBelow(e) - e.y + 0.04;
+    const f = under(e.x, e.y, e.z);
+    u.sh.position.y = f.y - e.y + 0.04;
+    u.sh.quaternion.setFromUnitVectors(UP, V.set(f.n[0] * c - f.n[2] * s, f.n[1], f.n[0] * s + f.n[2] * c));
   }
   props(dt);
   drawPools(dt);
