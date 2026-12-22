@@ -20,7 +20,14 @@ In the repository settings, open Pages, choose "Deploy from a branch", then pick
 
 - Six characters, four slime tools and three maps
 - Free-for-all, Teams and Hold the jam, against computer-controlled rivals
+- Online play for up to four friends through an invite link (early test)
 - Touch, keyboard and mouse controls
+
+## Playing with friends
+
+Press the friends button in the lobby, make a link and send it. The person who made the link hosts: the match runs in their browser, so they need to keep the tab open. If they leave, the room closes.
+
+Browsers connect directly to each other (WebRTC). [PeerJS](https://peerjs.com)'s free public server introduces them, and players' browsers can see each other's IP addresses. Some strict networks block these connections. Hits are judged in each player's own browser, so only play with people you trust not to cheat.
 
 ## Desktop controls
 
@@ -39,6 +46,7 @@ In the repository settings, open Pages, choose "Deploy from a branch", then pick
 - `index.html`: page markup
 - `css/style.css`: styles
 - `js/game.js`: the game
+- `js/net.js`: rooms and connections for online play
 - `assets/`: logo, icons, map previews, and character and tool pictures
 
 The logo lettering is based on the Modak typeface.

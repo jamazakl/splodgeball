@@ -471,11 +471,19 @@ canvas#c {
     gap: 9px;
   }
   #mlogo {
-    width: min(150px, 38vw);
+    width: 100%;
+    max-width: 150px;
   }
   #mtop {
     grid-column: 2;
     gap: 6px;
+  }
+  /* four things share this row, so only the level number fits */
+  #rank {
+    padding: 5px;
+  }
+  #rank div {
+    display: none;
   }
   #mwho {
     grid-column: 1/3;
@@ -1306,4 +1314,23 @@ dd {
   width: 8%;
   background: var(--lime);
   transition: width 0.3s;
+}
+
+#roomlink {
+  width: 100%;
+  height: 48px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  padding: 0 14px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#roomies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#mgame[inert] {
+  opacity: 0.6;
 }

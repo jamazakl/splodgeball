@@ -1,3 +1,4 @@
+import { createRoom, joinRoom } from './net.js';
 let T;
 const $ = (s) => document.querySelector(s),
   ART = {
@@ -4393,10 +4394,32 @@ function spawn(e) {
       best = n;
     }
   }
+  let yaw = e.yaw;
+  {
+    let q = -1;
+    const c = atan2(best.x, best.z);
+    for (let k = 0; k < 12; k++) {
+      const a = c + (k * PI) / 6,
+        d =
+          min(26, march(best.x, best.y + 1.4, best.z, -sin(a), 0, -cos(a), 26, 0.6)) + cos((k * PI) / 6) * 7;
+      if (d > q) {
+        q = d;
+        yaw = a;
+      }
+    }
+  }
+  place(e, best, yaw, (e.ep || 0) + 1);
+  if (state === 'play') tell({ t: 'spawn', i: ents.indexOf(e), ...spot(e) });
+}
+/* ep counts lives, so a position sent before a respawn can be told from one sent after */
+function place(e, at, yaw, ep) {
   Object.assign(e, {
-    x: best.x,
-    y: best.y,
-    z: best.z,
+    x: at.x,
+    y: at.y,
+    z: at.z,
+    yaw,
+    ep,
+    buf: [],
     vx: 0,
     vy: 0,
     vz: 0,
@@ -4413,19 +4436,6 @@ function spawn(e) {
     hop: 0,
     sliding: false,
   });
-  {
-    let q = -1;
-    const c = atan2(best.x, best.z);
-    for (let k = 0; k < 12; k++) {
-      const a = c + (k * PI) / 6,
-        d =
-          min(26, march(best.x, best.y + 1.4, best.z, -sin(a), 0, -cos(a), 26, 0.6)) + cos((k * PI) / 6) * 7;
-      if (d > q) {
-        q = d;
-        e.yaw = a;
-      }
-    }
-  }
   e.pitch = 0;
   e.m.visible = e !== P;
   if (e === P) {
@@ -4446,29 +4456,43 @@ function start() {
   loadMap(S.map);
   const my = mode === 'team' ? TEAM[0] : COLORS[S.color];
   P = ent(S.name || 'Wobbles', my, S.who, false);
+  P.ci = S.color;
   ents.push(P);
-  document.documentElement.style.setProperty('--me', my);
-  $('#life img').src = ART.who[S.who] || '';
   const names = [...NAMES].sort(() => rnd() - 0.5),
     n = touch ? 7 : 8,
     used = [S.color],
     who = [0, 1, 2, 3, 4, 5].filter((k) => k !== S.who).sort(() => rnd() - 0.5);
   for (let i = 0; i < n; i++) {
     const tm = mode === 'team' ? (i < (n >> 1) - (n % 2 ? 0 : 1) ? 0 : 1) : i + 1,
-      k = who[i] ?? floor(rnd() * 6);
-    let c = k;
+      g = net.guests[i],
+      k = g ? g.who : (who[i] ?? floor(rnd() * 6));
+    let c = g ? g.color : k;
     if (used.includes(c)) {
       const fr = COLORS.map((_, j) => j).filter((j) => !used.includes(j));
       c = fr.length ? fr[0] : k;
     }
     used.push(c);
-    const e = ent(names[i], mode === 'team' ? TEAM[tm] : COLORS[c], k, true);
+    const e = ent(g ? g.name : names[i], mode === 'team' ? TEAM[tm] : COLORS[c], k, true);
     e.team = tm;
-    e.w = i % 4;
+    e.ci = c;
+    e.w = g ? 0 : i % 4;
+    if (g) {
+      e.bot = false;
+      e.net = g;
+      g.e = e;
+    }
     ents.push(e);
   }
-  buildVM(my);
+  buildVM(P.color);
   ents.forEach(spawn);
+  begin();
+  sendStart();
+}
+/* everything a match needs once the players are in place */
+function begin() {
+  document.documentElement.style.setProperty('--me', P.color);
+  $('#life img').src = ART.who[P.who] || '';
+  overlay = false;
   lastY = look.yaw;
   time = mode === 'hold' ? 240 : 210;
   left = time;
@@ -4588,11 +4612,19 @@ function fire(e) {
   }
   e.ammo[k]--;
   e.cd = t.rate * (e.bot ? BOTS[+S.diff].rate : 1);
+  const yaw = e === P ? look.yaw : e.yaw,
+    pt = e === P ? look.pitch : e.pitch;
+  const m = { t: 'fire', i: ents.indexOf(e), k, y: yaw, p: pt };
+  if (net.role === 'guest') net.link.send(m);
+  else tell(m);
+  shoot(e, k, yaw, pt);
+}
+/* also replays shots made in someone else's browser; hurt() decides whose hits count */
+function shoot(e, k, yaw, pt) {
+  const t = TOOLS[k];
   e.guard = 0;
   e.wob = 0.25;
-  const yaw = e === P ? look.yaw : e.yaw,
-    pt = e === P ? look.pitch : e.pitch,
-    ey = e === P ? eyeY : e.y + 1.25,
+  const ey = e === P ? eyeY : e.y + (e.net ? 1.42 : 1.25),
     v = e === P ? 1 : dv(e.x, e.z) * 0.6;
   sfx.shot[k](v);
   const f = fwd(yaw, pt),
@@ -4603,7 +4635,7 @@ function fire(e) {
     look.pitch = min(1.5, look.pitch + t.kick * 0.16);
   }
   if (t.ray) {
-    const sp = e.bot ? 0 : zoom > 0.5 ? 0 : 0.02,
+    const sp = e !== P || zoom > 0.5 ? 0 : 0.02,
       d = fwd(yaw + rr(-sp, sp), pt + rr(-sp, sp));
     let D = march(e.x, ey, e.z, ...d, 110, 0.4),
       hit = null,
@@ -4779,34 +4811,45 @@ function stepGlobs(dt) {
     return g.t > 0;
   });
 }
-function hurt(e, d, by, crit, self) {
+/* each browser judges the hits of the players it controls; a guest reports them and the host applies them */
+function hurt(e, d, by, crit, self, reported) {
   if (!e.alive || (e.guard > 0 && !self) || state !== 'play') return;
+  if (net.role === 'guest') {
+    e.wob = 0.35;
+    if (by !== P) return;
+    net.link.send({ t: 'hit', i: ents.indexOf(e), d, c: !!crit, s: !!self });
+    if (!self) hitFx(e, by.sugar > 0 ? d * 2 : d, crit);
+    return;
+  }
+  if (by.net && !reported) return;
   if (by.sugar > 0 && !self) d *= 2;
-  if (by.bot) d *= e === P || mode !== 'team' ? BOTS[+S.diff].dmg : 0.6;
+  if (by.bot) d *= !e.bot || mode !== 'team' ? BOTS[+S.diff].dmg : 0.6;
   e.hp -= d;
   e.last = now;
   e.wob = 0.35;
-  if (by === P && !self) {
-    sfx.hit(crit);
-    hitmark(crit);
-    num(e, d, crit);
-  }
-  if (e === P) {
-    goo = min(1, goo + d * 0.018);
-    if (!self) {
-      sfx.hurt();
-      dirFrom(by);
-      shake = max(shake, 0.25);
-      try {
-        if (touch) navigator.vibrate?.(18);
-      } catch (x) {}
-    }
-  }
+  if (by === P && !self) hitFx(e, d, crit);
+  if (e === P) hurtFx(d, by, self);
+  e.net?.link.send({ t: 'hurt', by: ents.indexOf(by), d, s: !!self });
   if (e.bot && by !== e && !e.ai.see && rnd() < 0.7) {
     e.ai.see = by;
     e.ai.seen = now;
   }
   if (e.hp <= 0) pop(e, by, self);
+}
+function hitFx(e, d, crit) {
+  sfx.hit(crit);
+  hitmark(crit);
+  num(e, d, crit);
+}
+function hurtFx(d, by, self) {
+  goo = min(1, goo + d * 0.018);
+  if (self) return;
+  sfx.hurt();
+  dirFrom(by);
+  shake = max(shake, 0.25);
+  try {
+    if (touch) navigator.vibrate?.(18);
+  } catch (x) {}
 }
 const CHEER = {
   2: 'Double splodge!',
@@ -4816,6 +4859,7 @@ const CHEER = {
   10: 'Total marmalade!',
 };
 function pop(e, by, self) {
+  tell({ t: 'pop', i: ents.indexOf(e), by: ents.indexOf(by), s: !!self });
   e.alive = false;
   e.outs++;
   e.resp = now + 2.6;
@@ -4947,7 +4991,7 @@ function move(e, wx, wz, jump, slide, dt) {
       if (dv(e.x, e.z) > 0.3) sfx.boing();
     }
 }
-function common(e, dt) {
+function timers(e, dt) {
   e.cd -= dt;
   e.guard -= dt;
   e.fizz -= dt;
@@ -4957,6 +5001,9 @@ function common(e, dt) {
     e.re = 0;
     e.ammo[e.w] = TOOLS[e.w].ammo;
   }
+}
+function common(e, dt) {
+  timers(e, dt);
   if (now - e.last > 5 && e.hp < 100) e.hp = min(100, e.hp + 16 * dt);
   for (const p of picks)
     if (p.t <= 0 && abs(e.y - p.y) < 1.7 && hypot(e.x - p.x, e.z - p.z) < 1.25) {
@@ -4965,14 +5012,16 @@ function common(e, dt) {
         e.hp = min(100, e.hp + 60);
       } else e[p.k] = 9;
       p.t = p.k === 'sugar' ? 28 : 16;
-      if (e === P) {
-        sfx.get();
-        shout(
-          { jam: 'Jam!', fizz: 'Fizz!', sugar: 'Sugar!' }[p.k],
-          { jam: 'Wobble restored', fizz: 'Extra fast', sugar: 'Double mess' }[p.k],
-        );
-      }
+      if (e === P) gotFx(p.k);
+      e.net?.link.send({ t: 'get', k: p.k });
     }
+}
+function gotFx(k) {
+  sfx.get();
+  shout(
+    { jam: 'Jam!', fizz: 'Fizz!', sugar: 'Sugar!' }[k],
+    { jam: 'Wobble restored', fizz: 'Extra fast', sugar: 'Double mess' }[k],
+  );
 }
 
 /* ---------- rivals ---------- */
@@ -5122,7 +5171,7 @@ function me(dt) {
       ba = 0.16;
     const T_ = TOOLS[P.w];
     for (const o of ents) {
-      if (!o.bot || !o.alive || ally(P, o) || o.guard > 0) continue;
+      if (o === P || !o.alive || ally(P, o) || o.guard > 0) continue;
       const dx = o.x - P.x,
         dz = o.z - P.z,
         d = hypot(dx, dz),
@@ -5145,7 +5194,7 @@ function me(dt) {
         autoOn = true;
     }
   }
-  if (keys.fire || inp.fire || autoOn) fire(P);
+  if (keys.fire || inp.fire || (autoOn && !overlay)) fire(P);
   if (P.ammo[P.w] <= 0 && P.cd <= 0) refill(P);
   /* two smaller steps keep fast hops from clipping corners */
   for (let i = 0; i < 2; i++) move(P, c * mx - s * mz, -s * mx - c * mz, jump, slide, dt / 2);
@@ -5395,7 +5444,8 @@ function update(dt) {
       shout('Splodge!');
     }
     look.pitch *= 0.9;
-  } else {
+  } else if (net.role === 'guest') guestUpdate(dt);
+  else {
     left -= dt;
     if (left < 30 && left + dt >= 30) shout('30 seconds left');
     for (const e of ents) {
@@ -5404,7 +5454,9 @@ function update(dt) {
         continue;
       }
       common(e, dt);
-      e === P ? me(dt) : think(e, dt);
+      if (e === P) me(dt);
+      else if (e.net) glide(e, 60);
+      else think(e, dt);
     }
     if (mode === 'hold') {
       zone.t -= dt;
@@ -5425,6 +5477,10 @@ function update(dt) {
       }
     }
     if (left <= 0) finish();
+  }
+  if (net.role === 'host' && playing() && (net.wait -= dt) < 0) {
+    net.wait = 0.05;
+    tell(snapshot());
   }
   stepGlobs(dt);
   puds = puds.filter((p) => (p.t -= dt) > 0);
@@ -5465,7 +5521,7 @@ function visuals(dt) {
   ringM.visible = mode === 'hold' && !!zone;
   ringM.rotation.y += dt * 0.4;
   for (const e of ents) {
-    if (!e.bot || !e.alive) continue;
+    if (e === P || !e.alive) continue;
     const m = e.m,
       u = m.userData,
       sp = hypot(e.vx, e.vz);
@@ -5796,12 +5852,14 @@ function show() {
   $('#title').hidden = state !== 'title';
   $('#menu').hidden = state !== 'menu';
   $('#hud').hidden = !(playing() || state === 'pause');
-  $('#pause').hidden = state !== 'pause';
+  $('#pause').hidden = !(state === 'pause' || overlay);
+  $('#pause h2').textContent = overlay ? 'The match goes on' : 'Paused';
   $('#end').hidden = state !== 'end';
   $('#tch').hidden = !touch;
   document.body.classList.toggle('touch', touch);
 }
 let before = 'play',
+  overlay = false,
   wiping = false;
 /* a curtain of slime between screens */
 function wipe(text, cb, c = LIME) {
@@ -5838,8 +5896,11 @@ function wipe(text, cb, c = LIME) {
 }
 function pause() {
   if (!playing() || wiping) return;
-  before = state;
-  state = 'pause';
+  if (net.role) overlay = true;
+  else {
+    before = state;
+    state = 'pause';
+  }
   clearIn();
   show();
   document.exitPointerLock?.();
@@ -5868,7 +5929,10 @@ function xpBar(el, txt, x) {
 }
 function finish() {
   const r = rank();
+  if (net.role === 'host') tell({ ...snapshot(), t: 'end' });
   state = 'end';
+  overlay = false;
+  if (net.role) roomUI();
   clearIn();
   document.exitPointerLock?.();
   const pl = r.indexOf(P) + 1,
@@ -5926,18 +5990,21 @@ function dropEnts() {
     });
   }
   ents = [];
+  for (const g of net.guests) g.e = null;
 }
 function toMenu() {
   wipe(
     '',
     () => {
       state = 'menu';
+      overlay = false;
       dropEnts();
       P = null;
       zone = null;
       ringM.visible = false;
       rankUI();
       show();
+      if (net.role) roomUI();
     },
     JAM,
   );
@@ -6044,7 +6111,7 @@ $('#name').oninput = (e) => {
   save();
 };
 const go = () => {
-  if (wiping) return;
+  if (wiping || net.role === 'guest') return;
   audio();
   full(true);
   lock();
@@ -6053,7 +6120,11 @@ const go = () => {
 $('#play').onclick = go;
 $('#again').onclick = go;
 $('#tomenu').onclick = toMenu;
-$('#quit').onclick = toMenu;
+$('#quit').onclick = () => {
+  if (net.role === 'guest') leaveRoom();
+  tell({ t: 'lobby' });
+  toMenu();
+};
 $('#title').onclick = () => {
   if (wiping) return;
   audio();
@@ -6064,12 +6135,15 @@ $('#title').onclick = () => {
         state = 'menu';
         rankUI();
         show();
+        const code = new URLSearchParams(location.search).get('join');
+        if (code && !net.role) join(code);
       }),
     calm ? 0 : 650,
   );
 };
 $('#resume').onclick = () => {
-  state = before;
+  if (overlay) overlay = false;
+  else state = before;
   show();
   lock();
   audio();
@@ -6133,6 +6207,347 @@ $('#c').addEventListener('pointermove', (e) => {
   if (state === 'menu' && (e.buttons || e.pointerType === 'touch')) spinY += e.movementX * 0.012;
 });
 
+/* ---------- playing with friends ----------
+   One browser hosts: it runs the bots and decides health, scores and pickups. Every player moves and aims
+   in their own browser, so it feels instant. That trusts friends not to cheat. */
+const net = {
+  role: '',
+  room: null,
+  link: null,
+  guests: [],
+  wait: 0,
+  live: false,
+  queue: null,
+  playing: false,
+};
+const MAXG = 3;
+const r3 = (n) => Math.round(n * 1000) / 1000;
+const num3 = (a, n) => Array.isArray(a) && a.length >= n && a.every(Number.isFinite);
+/* to every guest who is in the current match */
+function tell(m) {
+  for (const g of net.guests) if (g.e) g.link.send(m);
+}
+const spot = (e) => ({ x: e.x, y: e.y, z: e.z, yaw: e.yaw, ep: e.ep });
+const pose = (e) => [e.x, e.y, e.z, e.vx, e.vy, e.vz, e.yaw, e.pitch].map(r3);
+/* sender's clock to ours, using the quickest delivery seen so far, so uneven delivery does not show */
+function stamp(src, sent) {
+  const o = performance.now() - sent;
+  src.off = src.off === undefined ? o : min(o, src.off + 0.05);
+  return sent + src.off;
+}
+function track(e, t, p) {
+  e.buf.push({ t, p });
+  if (e.buf.length > 20) e.buf.shift();
+}
+/* show a remote player slightly in the past, between two known positions */
+function glide(e, delay) {
+  const b = e.buf,
+    t = performance.now() - delay;
+  while (b.length > 2 && b[1].t <= t) b.shift();
+  if (!b.length) return;
+  const a = b[0].p,
+    c = (b[1] || b[0]).p,
+    k = b[1] ? clamp((t - b[0].t) / max(1, b[1].t - b[0].t), 0, 1) : 0;
+  [e.x, e.y, e.z, e.vx, e.vy, e.vz] = a.slice(0, 6).map((v, i) => lerp(v, c[i], k));
+  e.yaw = a[6] + angd(c[6], a[6]) * k;
+  e.pitch = lerp(a[7], c[7], k);
+}
+function snapshot() {
+  return {
+    t: 'snap',
+    at: performance.now(),
+    st: state,
+    left: r3(left),
+    team,
+    e: ents.map((e) => [
+      ...pose(e),
+      ...[e.hp, e.w, e.guard, e.fizz, e.sugar, e.score, e.pops, e.outs, +e.sliding, +e.ground].map(r3),
+    ]),
+    p: picks.map((p) => r3(max(0, p.t))),
+    z: zone && [zone.x, zone.y, zone.z, ents.indexOf(zone.own)],
+  };
+}
+function sendStart() {
+  const list = ents.map((e) => ({ name: e.name, who: e.who, ci: e.ci, team: e.team, w: e.w, ...spot(e) }));
+  for (const g of net.guests)
+    if (g.e)
+      g.link.send({ t: 'start', mode, map: S.map, time, z: zone && spotZ(), me: ents.indexOf(g.e), e: list });
+  roomUI();
+}
+const spotZ = () => [zone.x, zone.y, zone.z];
+
+/* host: messages from guests */
+function fromGuest(link, m) {
+  let g = net.guests.find((g) => g.link === link);
+  if (m.t === 'hi' && !g) {
+    if (net.guests.length >= MAXG) {
+      link.send({ t: 'full' });
+      return;
+    }
+    g = {
+      link,
+      e: null,
+      name: String(m.name || 'Friend').slice(0, 12),
+      who: clamp(m.who | 0, 0, 5),
+      color: clamp(m.color | 0, 0, 7),
+    };
+    net.guests.push(g);
+    sfx.get();
+    roomUI();
+    return;
+  }
+  const e = g?.e;
+  if (!e || !playing()) return;
+  if (m.t === 'me') {
+    if (m.ep !== e.ep || !e.alive || !num3(m.p, 8) || !Number.isFinite(m.at)) return;
+    track(e, stamp(g, m.at), m.p);
+    e.w = clamp(m.w | 0, 0, 3);
+    e.sliding = !!m.sl;
+    e.ground = !!m.gr;
+  } else if (m.t === 'fire') {
+    if (!e.alive || !num3([m.y, m.p], 2)) return;
+    const k = clamp(m.k | 0, 0, 3);
+    shoot(e, k, m.y, m.p);
+    for (const o of net.guests) if (o !== g && o.e) o.link.send({ ...m, k, i: ents.indexOf(e) });
+  } else if (m.t === 'hit') {
+    const o = ents[m.i];
+    if (o && Number.isFinite(m.d)) hurt(o, clamp(m.d, 0, 130), e, !!m.c, !!m.s && o === e, true);
+  }
+}
+function guestLeft(link) {
+  const g = net.guests.find((g) => g.link === link);
+  if (!g) return;
+  net.guests = net.guests.filter((o) => o !== g);
+  if (g.e) {
+    /* a bot takes over the empty jelly */
+    g.e.net = null;
+    g.e.bot = true;
+    if (playing()) feed(`${g.name} left`);
+  }
+  roomUI();
+}
+
+/* guest: messages from the host */
+function fromHost(_, m) {
+  if (m.t === 'start') {
+    net.queue = [];
+    const run = () => {
+      if (net.role !== 'guest') return;
+      if (wiping) return setTimeout(run, 100);
+      document.querySelectorAll('.dlg').forEach((d) => (d.hidden = true));
+      wipe(MAPS[m.map].name, () => {
+        guestStart(m);
+        const q = net.queue;
+        net.queue = null;
+        q.forEach((x) => fromHost(_, x));
+      });
+    };
+    run();
+  } else if (m.t === 'room') {
+    net.names = m.names;
+    net.playing = m.playing;
+    roomUI();
+  } else if (m.t === 'full') {
+    leaveRoom('That room is full.');
+  } else if (net.queue) net.queue.push(m);
+  else if (m.t === 'lobby') {
+    if (net.live) toMenu();
+    net.live = false;
+  } else if (net.live && playing()) inMatch(m);
+}
+function inMatch(m) {
+  const e = ents[m.i];
+  if (m.t === 'snap') applySnap(m);
+  else if (m.t === 'fire') e.alive && shoot(e, m.k, m.y, m.p);
+  else if (m.t === 'spawn') place(e, m, m.yaw, m.ep);
+  else if (m.t === 'pop') pop(e, ents[m.by], m.s);
+  else if (m.t === 'hurt') hurtFx(m.d, ents[m.by], m.s);
+  else if (m.t === 'get') gotFx(m.k);
+  else if (m.t === 'end') {
+    applySnap(m);
+    net.live = false;
+    finish();
+  }
+}
+function guestStart(m) {
+  audio();
+  mode = m.mode;
+  dropEnts();
+  loadMap(m.map);
+  ents = m.e.map((r, i) => {
+    const e = ent(r.name, mode === 'team' ? TEAM[r.team] : COLORS[r.ci], r.who, i !== m.me);
+    e.team = r.team;
+    e.w = r.w;
+    return e;
+  });
+  P = ents[m.me];
+  ents.forEach((e, i) => place(e, m.e[i], m.e[i].yaw, m.e[i].ep));
+  buildVM(P.color);
+  begin();
+  time = m.time;
+  if (m.z) moveZone(m.z);
+  net.live = true;
+  net.off = undefined;
+}
+function moveZone([x, y, z]) {
+  zone = { x, y, z, own: null };
+  ringM.position.set(x, y + 2.5, z);
+}
+function applySnap(m) {
+  const t = stamp(net, m.at);
+  if (m.st === state) left = m.left;
+  else if (state === 'count') left = 0;
+  team = m.team;
+  let changed = false;
+  m.e.forEach((r, i) => {
+    const e = ents[i],
+      [hp, w, guard, fizz, sugar, score, pops, outs, sl, gr] = r.slice(8);
+    changed ||= e.score !== score;
+    if (e === P && zone && score > e.score) tone(700, 900, 0.05, 0.12);
+    Object.assign(e, { hp, guard, fizz, sugar, score, pops, outs });
+    if (e === P) return;
+    track(e, t, r);
+    Object.assign(e, { w, sliding: !!sl, ground: !!gr });
+  });
+  m.p.forEach((v, i) => (picks[i].t = v));
+  if (m.z) {
+    if (m.z[0] !== zone.x || m.z[2] !== zone.z) {
+      moveZone(m.z);
+      shout('The ring moved');
+    }
+    zone.own = ents[m.z[3]] || null;
+    ringM.material.color.set(zone.own ? zone.own.color : '#ffffff');
+  }
+  if (changed) board();
+}
+function guestUpdate(dt) {
+  if (left >= 30 && left - dt < 30) shout('30 seconds left');
+  left = max(0, left - dt);
+  for (const e of ents) {
+    if (!e.alive) continue;
+    timers(e, dt);
+    if (e === P) me(dt);
+    else glide(e, 110);
+  }
+  if ((net.wait -= dt) < 0 && P.alive) {
+    net.wait = 0.033;
+    net.link.send({
+      t: 'me',
+      at: performance.now(),
+      ep: P.ep,
+      p: pose(P),
+      w: P.w,
+      sl: P.sliding,
+      gr: P.ground,
+    });
+  }
+}
+
+/* rooms */
+async function host() {
+  net.role = 'host';
+  roomUI('Making a room…');
+  try {
+    const room = await createRoom({ onMsg: fromGuest, onLeave: guestLeft });
+    if (net.role !== 'host') return room.close();
+    net.room = room;
+    roomUI();
+  } catch (e) {
+    leaveRoom('Could not make a room. Check your connection and try again.');
+  }
+}
+async function join(code) {
+  net.role = 'guest';
+  $('#friends').hidden = false;
+  roomUI('Joining…');
+  try {
+    const link = await joinRoom(code, { onMsg: fromHost, onLeave: hostLeft });
+    if (net.role !== 'guest') return link.close();
+    net.link = link;
+    link.send({ t: 'hi', name: S.name, who: S.who, color: S.color });
+    roomUI();
+  } catch (e) {
+    leaveRoom('Could not join. The room may have closed, or a network is blocking the connection.');
+  }
+}
+function hostLeft() {
+  if (net.role !== 'guest') return;
+  const back = net.live || net.queue || state === 'end';
+  leaveRoom('The host left, so the room has closed.');
+  if (back) toMenu();
+  $('#friends').hidden = false;
+}
+function leaveRoom(why) {
+  const { room, link } = net;
+  for (const g of [...net.guests]) guestLeft(g.link);
+  Object.assign(net, {
+    role: '',
+    room: null,
+    link: null,
+    live: false,
+    queue: null,
+    names: null,
+    playing: false,
+  });
+  room?.close();
+  link?.close();
+  if (location.search) history.replaceState(null, '', location.pathname);
+  roomUI(why);
+}
+function roomUI(msg) {
+  const { role, room } = net,
+    guest = role === 'guest',
+    names = guest ? net.names || [] : role ? [S.name || 'Wobbles', ...net.guests.map((g) => g.name)] : [];
+  $('#roomt').textContent =
+    msg ||
+    (guest
+      ? net.playing
+        ? 'You are in. A match is on, and you will join the next one.'
+        : 'You are in. The host picks the place and starts the match.'
+      : role
+        ? `Send this link to up to ${MAXG} friends. When they are in, press Play. Keep this tab open: the match runs here.`
+        : `Make a link, send it to up to ${MAXG} friends and splodge together. Bots fill the empty places.`);
+  const l = $('#roomlink');
+  l.hidden = !room;
+  if (room) l.value = `${location.origin}${location.pathname}?join=${room.code}`;
+  $('#roomies').replaceChildren(
+    ...names.map((n) => {
+      const li = document.createElement('li');
+      li.textContent = n;
+      return li;
+    }),
+  );
+  $('#roomgo').textContent = room ? 'Copy link' : role ? 'Leave' : 'Make a link';
+  $('#mates').style.background = role ? LIME : '';
+  $('#mgame').inert = guest;
+  $('#play').textContent = guest ? 'Waiting for host' : 'Play';
+  $('#play').style.fontSize = guest ? '22px' : '';
+  $('#again').textContent = guest ? 'Waiting for host' : 'Play again';
+  $('#again').disabled = guest;
+  if (role === 'host')
+    for (const g of net.guests) g.link.send({ t: 'room', names, playing: playing() && !g.e });
+}
+$('#mates').onclick = () => {
+  roomUI();
+  $('#friends').hidden = false;
+};
+$('#roomgo').onclick = async () => {
+  audio();
+  if (!net.role) return host();
+  if (!net.room) return leaveRoom();
+  $('#roomlink').select();
+  try {
+    await navigator.clipboard.writeText($('#roomlink').value);
+    $('#roomgo').textContent = 'Copied';
+  } catch (e) {}
+};
+/* browsers stop drawing hidden tabs; a worker's clock keeps the shared match running */
+new Worker(
+  URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' })),
+).onmessage = () => {
+  if (document.hidden && net.role && playing()) tick(0.033, false);
+};
+
 /* ---------- keyboard and mouse ---------- */
 let wasLocked = false;
 addEventListener('keydown', (e) => {
@@ -6140,7 +6555,7 @@ addEventListener('keydown', (e) => {
     pause();
     return;
   }
-  if (state !== 'play' && state !== 'count') return;
+  if (overlay || (state !== 'play' && state !== 'count')) return;
   if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault();
   keys[e.code] = 1;
   if (e.repeat) return;
@@ -6161,11 +6576,11 @@ const lookBy = (dx, dy, k) => {
   look.pitch = clamp(look.pitch - dy * k * S.sens * z * (S.inv ? -1 : 1), -1.5, 1.5);
 };
 addEventListener('mousemove', (e) => {
-  if (touch || (state !== 'play' && state !== 'count') || !P?.alive) return;
+  if (touch || overlay || (state !== 'play' && state !== 'count') || !P?.alive) return;
   lookBy(clamp(e.movementX, -250, 250), clamp(e.movementY, -250, 250), 0.0022);
 });
 addEventListener('mousedown', (e) => {
-  if (touch || (state !== 'play' && state !== 'count') || e.target.closest('button')) return;
+  if (touch || overlay || (state !== 'play' && state !== 'count') || e.target.closest('button')) return;
   if (!document.pointerLockElement) lock();
   if (e.button === 0) keys.fire = 1;
   if (e.button === 2) keys.zoom = 1;
@@ -6364,6 +6779,10 @@ window.splodge = {
   splMs,
   props,
   rankUI,
+  net,
+  get P() {
+    return P;
+  },
   get solids() {
     return solids;
   },
