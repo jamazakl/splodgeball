@@ -4,7 +4,17 @@ A fast first-person slime arena game for phone and desktop browsers. Pick a jell
 
 ## Play
 
-Open `index.html` in a browser, or serve the folder from any static web host. There is no build step. It needs an internet connection to load Three.js and the Baloo 2 font.
+There is no build step, but the game has to come from a web server: browsers block its script if you open `index.html` straight from disk. To run it locally:
+
+```sh
+python3 -m http.server
+```
+
+Then open http://localhost:8000. It needs an internet connection to load Three.js and the Baloo 2 font.
+
+## Publish on GitHub Pages
+
+In the repository settings, open Pages, choose "Deploy from a branch", then pick `main` and `/ (root)`. All paths are relative, so it works from a project page such as `/splodgeball/`.
 
 ## What's in it
 
@@ -26,7 +36,9 @@ Open `index.html` in a browser, or serve the folder from any static web host. Th
 
 ## Files
 
-- `index.html`: the whole game
-- `logo.svg`, `icon.svg`: brand art
+- `index.html`: page markup
+- `css/style.css`: styles
+- `js/game.js`: the game
+- `assets/`: logo, icons, map previews, and character and tool pictures
 
 The logo lettering is based on the Modak typeface.
