@@ -6276,6 +6276,20 @@ function sendStart() {
 }
 const spotZ = () => [zone.x, zone.y, zone.z];
 
+/* tell someone who is looking at another window or tab */
+function nudge(text) {
+  if (document.hasFocus()) return;
+  document.title = `${text}! - Splodgeball`;
+  try {
+    const n = new Notification('Splodgeball', { body: text, icon: 'assets/apple-touch-icon.png' });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch (e) {}
+}
+addEventListener('focus', () => (document.title = 'Splodgeball'));
+
 /* host: messages from guests */
 function fromGuest(link, m) {
   let g = net.guests.find((g) => g.link === link);
@@ -6293,6 +6307,7 @@ function fromGuest(link, m) {
     };
     net.guests.push(g);
     sfx.get();
+    nudge(`${g.name} joined`);
     roomUI();
     return;
   }
@@ -6533,7 +6548,12 @@ $('#mates').onclick = () => {
 };
 $('#roomgo').onclick = async () => {
   audio();
-  if (!net.role) return host();
+  if (!net.role) {
+    try {
+      Notification.requestPermission()?.catch(() => {});
+    } catch (e) {}
+    return host();
+  }
   if (!net.room) return leaveRoom();
   $('#roomlink').select();
   try {
