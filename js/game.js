@@ -542,7 +542,16 @@ let solids = [],
   spots = [],
   nav = [],
   A = 30,
-  fly = [];
+  fly = [],
+  /* see "happenings": timed events, things that burst, and what they do to the floor */
+  acts = [],
+  breaks = [],
+  funs = [],
+  water = 0,
+  wet = 0,
+  wash = false,
+  spill = null,
+  floorM = null;
 const SQ = Math.SQRT1_2,
   STEP = 0.62,
   HT = 1.7,
@@ -711,6 +720,7 @@ function ground(t, rough, edge, ec, env = 0.5) {
   );
   m.rotation.x = -PI / 2;
   m.receiveShadow = true;
+  floorM = m.material;
   /* soft contact shading baked from the layout */
   const N = 1024,
     k = N / (A * 2),
@@ -1305,58 +1315,77 @@ const MAPS = [
         /* sauce bottles */
         [x, z] = p(26, 25);
         const sc = ['#f0203c', '#ffb400', '#f0203c', '#5c9e22'][k];
-        solidC(x, 0, z, 1.8, 6.5);
-        solidC(x, 6.5, z, 0.9, 1.4);
-        put(
-          turn(
-            [
-              [0, 0],
-              [1.55, 0],
-              [1.8, 0.25],
-              [1.8, 4.3],
-              [1.5, 5.5],
-              [0.75, 6.4],
-              [0.75, 6.6],
-            ],
-            32,
-          ),
-          'gloss',
+        const bottle = breakable(
+          x,
+          z,
+          1.8,
           sc,
-          x,
-          0,
-          z,
+          () => {
+            solidC(x, 0, z, 1.8, 6.5);
+            solidC(x, 6.5, z, 0.9, 1.4);
+          },
+          () => {
+            put(
+              turn(
+                [
+                  [0, 0],
+                  [1.55, 0],
+                  [1.8, 0.25],
+                  [1.8, 4.3],
+                  [1.5, 5.5],
+                  [0.75, 6.4],
+                  [0.75, 6.6],
+                ],
+                32,
+              ),
+              'gloss',
+              sc,
+              0,
+              0,
+              0,
+            );
+            put(
+              turn(
+                [
+                  [0, 0],
+                  [0.95, 0],
+                  [0.95, 0.55],
+                  [0.6, 0.8],
+                  [0.25, 1.5],
+                  [0, 1.5],
+                ],
+                20,
+              ),
+              'plastic',
+              MILK,
+              0,
+              6.45,
+              0,
+            );
+          },
         );
-        put(
-          turn(
-            [
-              [0, 0],
-              [0.95, 0],
-              [0.95, 0.55],
-              [0.6, 0.8],
-              [0.25, 1.5],
-              [0, 1.5],
-            ],
-            20,
-          ),
-          'plastic',
-          MILK,
-          x,
-          6.45,
-          z,
+        bottle.m.add(
+          band(0, 1.1, 0, 1.82, 2.7, (g, w, h) => {
+            g.fillStyle = MILK;
+            g.fillRect(0, 0, w, h);
+            for (let i = 0; i < 2; i++) {
+              face(g, w * (0.13 + i * 0.5), h / 2, h * 0.34, sc);
+              g.fillStyle = INK;
+              F(g, h * 0.36);
+              g.textAlign = 'center';
+              g.fillText(['RED', 'MUSTY', 'RED', 'PICKLY'][k], w * (0.35 + i * 0.5), h * 0.5);
+              F(g, h * 0.2);
+              g.fillText('SAUCE', w * (0.35 + i * 0.5), h * 0.74);
+            }
+          }),
         );
-        band(x, 1.1, z, 1.82, 2.7, (g, w, h) => {
-          g.fillStyle = MILK;
-          g.fillRect(0, 0, w, h);
-          for (let i = 0; i < 2; i++) {
-            face(g, w * (0.13 + i * 0.5), h / 2, h * 0.34, sc);
-            g.fillStyle = INK;
-            F(g, h * 0.36);
-            g.textAlign = 'center';
-            g.fillText(['RED', 'MUSTY', 'RED', 'PICKLY'][k], w * (0.35 + i * 0.5), h * 0.5);
-            F(g, h * 0.2);
-            g.fillText('SAUCE', w * (0.35 + i * 0.5), h * 0.74);
-          }
-        });
+        if (k % 2 === 0) {
+          [x, z] = p(8.5, 25.5);
+          toaster(x, z);
+          [x, z] = p(12.35, 25.5);
+          box(x, 0, z, 2.4, 1, 2.4, 'plastic', '#ffe071', 0.16);
+          put(rbox(2.5, 0.5, 2.5, 0.12), 'paper', '#4aa3ff', x, 0.25, z);
+        }
         [x, z] = p(24.5, 18.5);
         pad(x, z, 0, 16, [JAM, '#ff9416', '#8b5cf6', '#12c9a4'][k]);
         [x, z] = p(19, -14);
@@ -1479,53 +1508,56 @@ const MAPS = [
           { ry: 0 },
         );
       put(rod(1, 1, 112), 'metal:f', '#e8b64a', 8, 77, -99, { rz: PI / 2 });
-      put(
-        turn(
-          [
-            [0, 0],
-            [14, 0],
-            [17, 4],
-            [17, 8],
-            [12, 22],
-            [6, 27],
-            [0, 28],
-          ],
-          36,
-        ),
-        'metal:f',
-        '#ff5a3c',
-        -58,
-        -6,
-        -62,
-      );
-      put(ball(2.4), 'plastic:f', INK, -58, 23, -62);
-      put(
-        tube(
-          [
-            [-46, 8, -60],
-            [-38, 12, -58],
-            [-35, 20, -56],
-          ],
-          2.4,
-          12,
-        ),
-        'metal:f',
-        '#ff5a3c',
-      );
-      put(
-        tube(
-          [
-            [-72, 14, -64],
-            [-70, 34, -63],
-            [-46, 34, -61],
-            [-44, 14, -60],
-          ],
-          1.4,
-          10,
-        ),
-        'plastic:f',
-        INK,
-      );
+      kettle(() => {
+        put(ball(2.5, 18, 12), 'plastic:f', '#5a1a14', 23, 25.6, 6, { s: [1, 0.35, 1] });
+        put(
+          turn(
+            [
+              [0, 0],
+              [14, 0],
+              [17, 4],
+              [17, 8],
+              [12, 22],
+              [6, 27],
+              [0, 28],
+            ],
+            36,
+          ),
+          'metal:f',
+          '#ff5a3c',
+          0,
+          0,
+          0,
+        );
+        put(ball(2.4), 'plastic:f', INK, 0, 29, 0);
+        put(
+          tube(
+            [
+              [12, 14, 2],
+              [20, 18, 4],
+              [23, 26, 6],
+            ],
+            2.4,
+            12,
+          ),
+          'metal:f',
+          '#ff5a3c',
+        );
+        put(
+          tube(
+            [
+              [-14, 20, -2],
+              [-12, 40, -1],
+              [12, 40, 1],
+              [14, 20, 2],
+            ],
+            1.4,
+            10,
+          ),
+          'plastic:f',
+          INK,
+        );
+      });
       put(rbox(34, 30, 22, 6, 5), 'metal:f', '#7fd6c2', 66, 8, -58, { ry: -0.5 });
       for (const u of [-6, 6])
         put(rbox(24, 3, 4, 1), 'plastic:f', INK, 66 + u * 0.4, 22.5, -58 + u, { ry: -0.5 });
@@ -1669,61 +1701,75 @@ const MAPS = [
         let x, z, w, e;
         const g4 = gl[k];
         [x, z] = p(13.5, 1);
-        solidC(x, 0, z, 2.3, 7);
-        solidC(x, 7, z, 0.8, 1.5);
-        put(
-          turn(
-            [
-              [0, 0],
-              [2, 0],
-              [2.3, 0.35],
-              [2.3, 5.2],
-              [2, 6.3],
-              [1, 6.9],
-              [0, 7],
-            ],
-            36,
-          ),
-          'gloss',
+        const bottle = breakable(
+          x,
+          z,
+          2.3,
           g4[2],
-          x,
-          0,
-          z,
+          () => {
+            solidC(x, 0, z, 2.3, 7);
+            solidC(x, 7, z, 0.8, 1.5);
+          },
+          () => {
+            put(
+              turn(
+                [
+                  [0, 0],
+                  [2, 0],
+                  [2.3, 0.35],
+                  [2.3, 5.2],
+                  [2, 6.3],
+                  [1, 6.9],
+                  [0, 7],
+                ],
+                36,
+              ),
+              'gloss',
+              g4[2],
+              0,
+              0,
+              0,
+            );
+            put(
+              turn(
+                [
+                  [0, 0],
+                  [0.85, 0],
+                  [0.85, 0.6],
+                  [0.35, 0.7],
+                  [0.3, 1.4],
+                  [0, 1.4],
+                ],
+                20,
+              ),
+              'plastic',
+              '#fff',
+              0,
+              6.9,
+              0,
+            );
+            put(rbox(1.9, 0.35, 0.7, 0.16), 'plastic', '#fff', 0, 8.35, 0, { ry: r });
+          },
         );
-        put(
-          turn(
-            [
-              [0, 0],
-              [0.85, 0],
-              [0.85, 0.6],
-              [0.35, 0.7],
-              [0.3, 1.4],
-              [0, 1.4],
-            ],
-            20,
-          ),
-          'plastic',
-          '#fff',
-          x,
-          6.9,
-          z,
+        bottle.m.add(
+          band(0, 1, 0, 2.32, 3.9, (g, w, h) => {
+            g.fillStyle = '#fff';
+            g.fillRect(0, 0, w, h);
+            g.fillStyle = g4[2];
+            g.fillRect(0, h * 0.8, w, h * 0.09);
+            for (let i = 0; i < 2; i++) {
+              face(g, w * (0.25 + i * 0.5), h * 0.27, h * 0.19, COLORS[(k * 3 + 3) % 8]);
+              g.fillStyle = INK;
+              g.textAlign = 'center';
+              F(g, h * 0.19);
+              g.fillText(g4[0], w * (0.25 + i * 0.5), h * 0.64);
+              F(g, h * 0.12);
+              g.fillText(g4[1], w * (0.25 + i * 0.5), h * 0.76);
+            }
+          }),
         );
-        put(rbox(1.9, 0.35, 0.7, 0.16), 'plastic', '#fff', x, 8.35, z, { ry: r });
-        band(x, 1, z, 2.32, 3.9, (g, w, h) => {
-          g.fillStyle = '#fff';
-          g.fillRect(0, 0, w, h);
-          g.fillStyle = g4[2];
-          g.fillRect(0, h * 0.8, w, h * 0.09);
-          for (let i = 0; i < 2; i++) {
-            face(g, w * (0.25 + i * 0.5), h * 0.27, h * 0.19, COLORS[(k * 3 + 3) % 8]);
-            g.fillStyle = INK;
-            g.textAlign = 'center';
-            F(g, h * 0.19);
-            g.fillText(g4[0], w * (0.25 + i * 0.5), h * 0.64);
-            F(g, h * 0.12);
-            g.fillText(g4[1], w * (0.25 + i * 0.5), h * 0.76);
-          }
-        });
+        [x, z] = p(-6, 16.5);
+        bubble(x, z, k * 2.25);
         [x, z] = p(20, -12);
         [w, e] = q(8, 6);
         solidB(x, 0, z, w, 2.4, e);
@@ -1897,6 +1943,7 @@ const MAPS = [
         [-20, 12],
         [-6, -16],
       ];
+      bathwater();
       ground(
         tex(
           512,
@@ -2085,8 +2132,19 @@ const MAPS = [
         1.3,
         0,
       );
-      solidC(0, 8.6, 0, 5.7, 2.2);
-      shroom(0, 0, 2.9, 5.9, 6, '#ff3f8f');
+      /* its cap is a trampoline, and holds the best pickup */
+      {
+        const cap = part(() => shroom(0, 0, 0, 5.9, 6, '#ff3f8f'), 0, 2.9, 0);
+        for (const [y, r, h] of [
+          [8.6, 5.7, 1.1],
+          [9.7, 4.4, 1],
+          [10.7, 3, 0.6],
+        ]) {
+          solidC(0, y, 0, r, h);
+          bouncy(10, cap);
+        }
+        picks.push({ x: 0, z: 0, y: 11.3, k: 'sugar' });
+      }
       for (let i = 0; i < 9; i++) {
         const a = i * 0.7,
           q = rr(2.4, 5.2);
@@ -2117,7 +2175,17 @@ const MAPS = [
         put(rbox(3.9, 0.1, 8.5, 0.04), 'soil', '#5b382f', x, 1.12, 0);
         for (let i = -1; i < 2; i++) {
           solidC(x - s * 0.7, 0, i * 2.8, 1.2, 2.25);
-          shroom(x - s * 0.7, i * 2.8, 1.15, 0.6, 1.3, s > 0 ? '#23e0c0' : '#ff6fd0');
+          /* the outer caps bounce you onto the pot, the yellow ones right up to the big cap */
+          bouncy(
+            i ? 11 : 21,
+            part(
+              () =>
+                shroom(0, 0, 0, 0.6, 1.3, i ? (s > 0 ? '#23e0c0' : '#ff6fd0') : CUST, i ? undefined : JAM),
+              x - s * 0.7,
+              1.15,
+              i * 2.8,
+            ),
+          );
         }
         for (let i = 0; i < 10; i++)
           put(leaf(rr(0.35, 0.6), 0.2, 0.7), 'leaf', '#8be04a', x + s * 1.6, 1.15, rr(-4, 4), {
@@ -2191,6 +2259,54 @@ const MAPS = [
           [w, e] = q(a, b);
           box(x, 0, z, w, 1.2, e, 'sponge', '#ffc83d', 0.18);
         }
+        /* jars of glow */
+        [x, z] = p(24, -12);
+        const gc = ['#a6ec12', '#23e0c0', '#ff6fd0', '#ffcf2e'][k];
+        breakable(
+          x,
+          z,
+          1.35,
+          gc,
+          () => solidC(x, 0, z, 1.35, 2.1),
+          () => {
+            put(rod(1.15, 1.15, 1.35), 'slime', gc, 0, 0.8, 0);
+            for (let i = 0; i < 6; i++)
+              put(ball(0.13), 'glow', gc, cos(i * 2.4) * 1.12, 0.35 + i * 0.18, sin(i * 2.4) * 1.12);
+            put(
+              turn(
+                [
+                  [0, 0],
+                  [1.3, 0],
+                  [1.35, 0.12],
+                  [1.35, 1.5],
+                  [1.15, 1.75],
+                  [1.15, 1.8],
+                ],
+                30,
+              ),
+              'glass',
+              '#fff',
+            );
+            put(
+              turn(
+                [
+                  [0, 0],
+                  [1.25, 0],
+                  [1.3, 0.08],
+                  [1.3, 0.34],
+                  [1.2, 0.4],
+                  [0, 0.4],
+                ],
+                30,
+              ),
+              'metal',
+              CUST,
+              0,
+              1.7,
+              0,
+            );
+          },
+        );
         [x, z] = p(26, 3.5);
         pad(x, z, 0, 17, ['#23e0c0', '#ff6fd0', '#ffc21c', '#a6ec12'][k]);
         [x, z] = p(20, 10);
@@ -2251,6 +2367,8 @@ const MAPS = [
         [x, z] = p(30.5, 30.5);
         solidB(x, 0, z, 1.2, 15, 1.2);
         put(rbox(1.2, 15, 1.2, 0.3), 'wood', '#6b3f92', x, 7.5, z);
+        put(new T.ConeGeometry(0.9, 1.1, 18), 'metal', '#8fe0f2', x * 0.965, 10.6, z * 0.965);
+        put(rod(0.16, 0.16, 1.6), 'metal', '#8fe0f2', x * 0.975, 11.2, z * 0.975);
       });
       spots = [
         [4.5, 11],
@@ -2258,6 +2376,7 @@ const MAPS = [
         [-20, -10],
         [20, -11],
       ];
+      sprinklers();
       ground(
         tex(
           1024,
@@ -2450,6 +2569,12 @@ function buildMap(i) {
   pads = [];
   picks = [];
   fly = [];
+  acts = [];
+  breaks = [];
+  funs = [];
+  water = wet = 0;
+  wash = false;
+  spill = null;
   world.add(model(() => MAPS[i].build(), { ao: true, shadow: true }));
 }
 
@@ -2569,12 +2694,16 @@ function body(e, dt) {
   }
   const o = e.y;
   e.y += e.vy * dt;
-  let g = 0;
+  let g = 0,
+    on = null;
   for (const s of solids) {
     if (!over(s, e.x, e.z, RAD * 0.75)) continue;
     const t = topAt(s, e.x, e.z);
     if (o >= t - STEP) {
-      if (t > g) g = t;
+      if (t > g) {
+        g = t;
+        on = s;
+      }
     } else if (e.vy > 0 && s.y0 >= o + HT - 0.15 && e.y + HT > s.y0) {
       e.y = s.y0 - HT;
       e.vy = 0;
@@ -2592,6 +2721,12 @@ function body(e, dt) {
       e.vy = 0;
     }
     e.y = g;
+    if (e.ground && on?.bv) {
+      e.vy = on.bv;
+      e.ground = false;
+      on.boing.sq = 1;
+      if (dv(e.x, e.z) > 0.3) sfx.boing();
+    }
   }
 }
 
@@ -2648,6 +2783,7 @@ function buildNav() {
         q.push(b);
       }
   nav.ok = [...seen];
+  nav.hi = nav.ok.filter((n) => nav[n].y > 1.1 && nav[n].y < 5);
   nav.g = new Float32Array(nav.length);
   nav.from = new Int32Array(nav.length);
   nav.st = new Int32Array(nav.length);
@@ -3704,7 +3840,7 @@ function splatDown(x, y, z, q, c) {
   const f = under(x, y, z);
   splat(x, f.y, z, f.n, fit(f.s, x, f.y, z, f.n, q), c);
 }
-function burst(x, y, z, c, n, sp, sz = 0.13) {
+function burst(x, y, z, c, n, sp, sz = 0.13, mark = true) {
   for (let i = 0; i < n && bits.length < NP; i++) {
     const a = rnd() * 6.28,
       u = rr(0.2, 1);
@@ -3718,6 +3854,7 @@ function burst(x, y, z, c, n, sp, sz = 0.13) {
       c,
       s: sz * rr(0.4, 1.5),
       t: rr(0.4, 0.95),
+      dry: !mark,
     });
   }
 }
@@ -3775,7 +3912,7 @@ function drawPools(dt) {
     const hit = b.vy < 0 && inside(b.x, b.y, b.z);
     if (hit) {
       /* droplets mark whatever they land on; the ones that hit a side just go */
-      if (rnd() < 0.4 && (hit === 1 || topAt(hit, b.x, b.z) - b.y < 0.4))
+      if (!b.dry && rnd() < 0.4 && (hit === 1 || topAt(hit, b.x, b.z) - b.y < 0.4))
         splatDown(b.x, b.y, b.z, b.s * 2.6, b.c);
       return false;
     }
@@ -3796,10 +3933,14 @@ function drawPools(dt) {
     let ch = false;
     l.forEach((s, i) => {
       const e = s.run ? 3.5 : 0.35;
-      if (s.t < e) {
+      if (wash && s.s) {
+        s.w = max(0, (s.w ?? 1) - dt * (0.12 + (i % 7) * 0.03));
+        if (!s.w) s.s = 0;
+      }
+      if (s.t < e || (wash && s.w !== undefined)) {
         s.t = min(e, s.t + dt);
         const q = min(1, s.t / 0.16),
-          a = s.s * (1 + 0.25 * sin(min(1, s.t / 0.35) * PI)) * (1 - (1 - q) ** 3),
+          a = s.s * (s.w ?? 1) * (1 + 0.25 * sin(min(1, s.t / 0.35) * PI)) * (1 - (1 - q) ** 3),
           d = s.run ? 1 + 0.55 * (1 - (1 - s.t / e) ** 2) : 1;
         M4.compose(V2.set(...s.p), s.q, V.set(a, a * d, a));
         splMs[j].setMatrixAt(i, M4);
@@ -3944,6 +4085,26 @@ const sfx = {
     tone(300, 900, 0.2, 0.15, 'triangle', 0.05);
   },
   get: () => [520, 660, 880, 1100].forEach((f, i) => tone(f, f, 0.14, 0.22, 'triangle', i * 0.06)),
+  whistle: () => {
+    tone(700, 1900, 1.6, 0.16, 'triangle');
+    tone(1050, 2300, 1.6, 0.08, 'sine', 0.05);
+  },
+  rattle: (v) => {
+    for (let i = 0; i < 7; i++) tone(rr(300, 420), 200, 0.05, 0.2 * v, 'square', i * 0.12);
+  },
+  ding: (v) => {
+    tone(1560, 1540, 0.7, 0.35 * v, 'triangle');
+    tone(150, 620, 0.28, 0.5 * v);
+  },
+  rush: (t) => {
+    hiss(500, 900, t, 0.28, 0.7);
+    hiss(2400, 1700, t, 0.1, 0.8);
+  },
+  blip: (v) => tone(500, 1300, 0.09, 0.3 * v),
+  smash: (v) => {
+    hiss(3200, 700, 0.25, 0.8 * v, 1);
+    sfx.boom(v);
+  },
   refill: () => {
     gloop(130, 0.16, 0.25);
     gloop(170, 0.16, 0.25, 0.18);
@@ -4401,6 +4562,7 @@ function loadMap(i) {
   }
   buildMap(i);
   buildNav();
+  happen(0, true);
   sun.shadow.needsUpdate = true;
   pads.forEach((p) => {
     const plate = model(
@@ -4779,6 +4941,7 @@ function shoot(e, k, yaw, pt) {
       if (!s?.edge || y < 3.3) splat(x, y, z, n, fit(s, x, y, z, n, t.sp), e.color);
       burst(x, y, z, e.color, 6, 4);
       sfx.splat(dv(x, z));
+      if (s?.br) dent(s.br, t.dmg, e);
     }
     return;
   }
@@ -4854,6 +5017,7 @@ function blast(g, x, y, z, s) {
       splatDown(a, y, b, rr(0.3, 0.8), g.c);
     }
   }
+  for (const b of breaks) if (hypot(b.x - x, b.z - z) < b.r + 2.2 && y < 8) dent(b, t.dmg, o);
 }
 function stepGlobs(dt) {
   globs = globs.filter((g) => {
@@ -4915,6 +5079,7 @@ function stepGlobs(dt) {
           splat(px, py, pz, nn, fit(s, px, py, pz, nn, T_.sp * rr(0.6, 1.2)), g.c);
           burst(px + nn[0] * 0.1, py + nn[1] * 0.1, pz + nn[2] * 0.1, g.c, 2, 2.5, 0.08);
           if (rnd() < 0.5) sfx.splat(dv(x, z) * 0.45);
+          if (s.br) dent(s.br, T_.dmg, g.e);
         }
         return false;
       }
@@ -5004,6 +5169,495 @@ function pop(e, by, self) {
   by === e ? feed(`${e.name} went splat`) : feed(by, e, by.w, by === P || e === P);
   board();
 }
+/* ---------- happenings ----------
+   Things that change a map during a match. They are worked out from the match clock and where people are, so
+   friends' browsers agree without sending anything. Bottles and jars are the exception: the host says when one
+   bursts and when it comes back. Each browser moves only its own players (see mine). */
+const mine = () =>
+  state === 'play' ? ents.filter((e) => e.alive && (net.role === 'guest' ? e === P : !e.net)) : [];
+/* something drawn on its own so that it can move */
+const part = (draw, x = 0, y = 0, z = 0) => {
+  const m = model(draw, { ao: true, shadow: true });
+  m.position.set(x, y, z);
+  world.add(m);
+  return m;
+};
+const pourMat = (c, opacity) =>
+  new T.MeshStandardMaterial({
+    color: c,
+    transparent: true,
+    opacity,
+    roughness: 0.05,
+    envMapIntensity: 1.2,
+    depthWrite: false,
+  });
+/* an event that first starts at `first` and then repeats: run gets the seconds since it last started (or -1),
+   and start is called once each time */
+function timed(first, every, start, run) {
+  let n = -1;
+  acts.push({
+    first,
+    every,
+    run(t, dt) {
+      const k = t < first ? -1 : floor((t - first) / every);
+      if (k > n) {
+        n = k;
+        start();
+      }
+      run(k < 0 ? -1 : t - first - k * every, dt);
+    },
+  });
+}
+const ease = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+function happen(dt, rest = state !== 'play') {
+  /* before the match starts everything rests */
+  const t = rest ? 0 : max(0, time - left);
+  for (const a of acts) a.run(t, dt);
+  hopWas = !!(keys.Space || inp.jump);
+  for (const b of breaks) {
+    b.wob = max(0, b.wob - dt * 3);
+    b.m.rotation.z = sin(now * 45) * 0.04 * b.wob;
+    b.grow = min(1, b.grow + dt * 3);
+    b.m.scale.setScalar(max(0.01, b.grow * (1 + 0.2 * sin(b.grow * PI))));
+    if (!b.off || net.role === 'guest') continue;
+    b.off = max(0.01, b.off - dt);
+    if (b.off < 0.02 && !ents.some((e) => e.alive && hypot(e.x - b.x, e.z - b.z) < b.r + 1.2)) mend(b);
+  }
+}
+
+/* breakfast: stand on the toaster and it throws you to the middle */
+function toaster(x, z) {
+  solidB(x, 0, z, 5, 2, 3);
+  const body = part(
+      () => {
+        put(rbox(5, 1.8, 3, 0.4, 5), 'metal', '#ff8a5c', 0, 1.05, 0);
+        put(rbox(5.1, 0.35, 3.1, 0.15), 'plastic', INK, 0, 0.18, 0);
+        for (const u of [-0.65, 0.65]) put(rbox(3.9, 0.06, 0.62, 0.03, 1), 'plastic', INK, 0, 1.97, u);
+        put(rbox(0.3, 0.3, 0.8, 0.12), 'plastic', INK, 2.6, 1.4, 0);
+        face3(0, 1, z > 0 ? -1.52 : 1.52);
+      },
+      x,
+      0,
+      z,
+    ),
+    glow = part(
+      () => {
+        for (const u of [-0.65, 0.65]) put(rbox(3.8, 0.06, 0.56, 0.03, 1), 'glow', '#ff7a1f', 0, 1.985, u);
+      },
+      x,
+      0,
+      z,
+    ),
+    toast = part(
+      () => {
+        for (const u of [-0.65, 0.65])
+          put(
+            rbox(3.4, 1.5, 0.42, 0.18, 3),
+            'bread',
+            (a, b, c) => (abs(c - u) > 0.19 ? '#f5c478' : '#a85d20'),
+            0,
+            1.3,
+            u,
+          );
+      },
+      x,
+      0,
+      z,
+    );
+  let heat = 0,
+    rest = 0,
+    pop = 0;
+  const onTop = (e) => abs(e.y - 2) < 0.5 && abs(e.x - x) < 2.8 && abs(e.z - z) < 1.8;
+  funs.push({ x, y: 2, z });
+  acts.push({
+    run(t, dt) {
+      rest -= dt;
+      if (rest < 0 && ents.some((e) => e.alive && e.ground && onTop(e))) {
+        if (!heat) sfx.rattle(dv(x, z));
+        heat += dt;
+      } else heat = max(0, heat - dt * 2);
+      if (heat > 0.85) {
+        heat = 0;
+        rest = 1.2;
+        pop = 1;
+        sfx.ding(dv(x, z));
+        burst(x, 2.2, z, '#a85d20', 10, 5, 0.1, false);
+        for (const e of mine())
+          if (onTop(e)) {
+            e.vx = -x / 1.42;
+            e.vz = -z / 1.42;
+            e.vy = 17;
+            e.y = 2.1;
+            e.ground = e.sliding = false;
+          }
+      }
+      pop = max(0, pop - dt * 1.3);
+      toast.position.y = 2.4 * sin(pop * PI);
+      glow.visible = heat > 0;
+      body.position.x = x + sin(now * 80) * 0.05 * min(1, heat * 2);
+    },
+  });
+}
+/* two eyes and a smile, for things that should look alive */
+function face3(x, y, z) {
+  for (const s of [1, -1]) {
+    put(ball(0.26), 'gloss', '#fff', x + s * 0.55, y + 0.2, z, { s: [1, 1.15, 0.4] });
+    put(ball(0.14), 'gloss', INK, x + s * 0.5, y + 0.2, z + sign(z) * 0.09, { s: [1, 1.1, 0.4] });
+  }
+  put(ring(0.3, 0.07, 8, 16, PI), 'gloss', INK, x, y - 0.12, z, { rz: PI });
+}
+
+/* breakfast: the kettle leans in and pours, and the tea is slippery until it dries */
+function kettle(draw) {
+  const home = new T.Vector3(-58, -6, -62),
+    tip = new T.Vector3(23, 26, 6),
+    to = { x: -10, z: -13 },
+    d = hypot(tip.x, tip.z),
+    ax = new T.Vector3(tip.z / d, 0, -tip.x / d),
+    tilt = 0.9,
+    m = part(draw),
+    q = (a) => m.quaternion.setFromAxisAngle(ax, a),
+    end = tip.clone().applyQuaternion(q(tilt)),
+    over = new T.Vector3(to.x - end.x, 16 - end.y, to.z - end.z),
+    tea = mesh(new T.CylinderGeometry(0.55, 0.9, 1, 18, 1, true), pourMat('#8a3d12', 0.92), 0, 0, 0, world),
+    pud = mesh(pool(1, 0.03, 7, 0.07, 1), pourMat('#7a3410', 0.78), to.x, 0.02, to.z, world);
+  timed(
+    22,
+    46,
+    () => {
+      shout('Tea time!', 'Spilt tea is slippery');
+      sfx.whistle();
+      setTimeout(() => playing() && sfx.rush(4.5), 3200);
+    },
+    (s, dt) => {
+      const k = s < 0 ? 0 : ease(0, 3.2, s) * (1 - ease(8.4, 11.5, s)),
+        pour = s > 3.3 && s < 8.3,
+        r = s < 0 ? 0 : 8.5 * ease(3.5, 7.5, s) * (1 - ease(24, 27, s));
+      m.position.lerpVectors(home, over, k);
+      m.position.y += sin(k * PI) * 8;
+      q(tilt * ease(0.55, 1, k) + (s > 0 && s < 1 ? sin(now * 50) * 0.02 : 0));
+      tea.visible = pour;
+      if (pour) {
+        const top = 16.4,
+          low = top * ease(3.6, 3.3, s) + 0;
+        tea.scale.set(1 + sin(now * 23) * 0.06, top - low, 1 + cos(now * 19) * 0.06);
+        tea.position.set(to.x, (top + low) / 2, to.z);
+        if (rnd() < dt * 30) burst(to.x, 0.3, to.z, '#a8521a', 2, 5, 0.16, false);
+        for (const e of mine()) {
+          const x = e.x - to.x,
+            z = e.z - to.z,
+            l = hypot(x, z) || 1;
+          if (l < 1.6) {
+            e.vx = (x / l) * 13;
+            e.vz = (z / l) * 13;
+            e.vy = max(e.vy, 6);
+            e.ground = false;
+          }
+        }
+      }
+      pud.visible = r > 0.1;
+      pud.scale.set(r || 1, 1, r || 1);
+      spill = r > 1 ? { ...to, r: r * 0.97 } : null;
+    },
+  );
+}
+
+/* bath: the tap runs, and wading is slow until the water drains */
+function bathwater() {
+  const X = 1.5,
+    ripple = tex(
+      256,
+      256,
+      (g) => {
+        g.fillStyle = '#c4f3ff';
+        g.fillRect(0, 0, 256, 256);
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 5;
+        for (let i = 0; i < 4; i++)
+          for (let j = 0; j < 4; j++) {
+            g.beginPath();
+            g.ellipse(
+              32 + i * 64,
+              32 + j * 64,
+              20 + ((i * 3 + j) % 3) * 4,
+              13 + ((i + j * 2) % 3) * 4,
+              i + j,
+              0,
+              5,
+            );
+            g.stroke();
+          }
+      },
+      7,
+      7,
+    ),
+    w = mesh(new T.PlaneGeometry(A * 2, A * 2), pourMat('#59cdf0', 0.62), 0, 0, 0, world),
+    fall = mesh(
+      new T.CylinderGeometry(0.5, 0.75, 1, 18, 1, true),
+      pourMat('#b9f0ff', 0.8),
+      X,
+      0,
+      -27.6,
+      world,
+    );
+  w.material.map = ripple;
+  w.rotation.x = -PI / 2;
+  w.renderOrder = 2;
+  part(() => {
+    put(
+      tube(
+        [
+          [X, 1, -31.6],
+          [X, 8, -31.6],
+          [X, 9.6, -30],
+          [X, 9, -27.8],
+          [X, 7.4, -27.6],
+        ],
+        0.7,
+        14,
+        30,
+      ),
+      'metal',
+      '#e8b64a',
+    );
+    for (const s of [-1, 1]) {
+      put(rod(0.35, 0.35, 2.2), 'metal', '#e8b64a', X + s * 2.4, 4.4, -31.2);
+      put(ring(0.8, 0.26, 8, 20), 'metal', s < 0 ? '#ff5c93' : '#29b7d6', X + s * 2.4, 5.5, -31.2, {
+        rx: PI / 2,
+      });
+    }
+  });
+  let step = 0;
+  timed(
+    20,
+    48,
+    () => {
+      shout('Bath time!', 'The water is rising. Climb!');
+      sfx.rush(4.5);
+    },
+    (s, dt) => {
+      water = s < 0 ? 0 : 0.95 * ease(0.3, 4.5, s) * (1 - ease(15, 19, s));
+      w.visible = water > 0.02;
+      w.position.y = water + sin(now * 1.7) * 0.03 * min(1, water * 2);
+      ripple.offset.set(now * 0.02, sin(now * 0.5) * 0.03);
+      fall.visible = s > 0 && s < 4.6;
+      if (fall.visible) {
+        fall.scale.set(1 + sin(now * 23) * 0.06, 7.4 - water, 1);
+        fall.position.y = (7.4 + water) / 2;
+      }
+      if (water > 0.3 && (step -= dt) < 0) {
+        step = 0.14;
+        for (const e of ents)
+          if (e.alive && e.y < water - 0.3 && hypot(e.vx, e.vz) > 3)
+            burst(e.x, water, e.z, '#e6fbff', 2, 3, 0.09, false);
+      }
+    },
+  );
+}
+/* bath: float up inside a bubble. Walk or hop to get out, or ride until it pops */
+let hopWas = false;
+function bubble(x, z, off) {
+  const R0 = 1.4,
+    m = mesh(
+      ball(R0, 28, 20),
+      slimeMat('#ff8fdc', { transparent: true, opacity: 0.5, depthWrite: false }),
+      x,
+      0,
+      z,
+      world,
+    ),
+    lid = mesh(
+      ball(0.28, 12, 8),
+      new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.85 }),
+      -0.55,
+      0.75,
+      0.6,
+      m,
+    );
+  lid.scale.set(1, 0.6, 1);
+  m.renderOrder = 4;
+  /* a ring of suds marks where the next one comes up */
+  for (let i = 0; i < 16; i++)
+    put(
+      ball(0.2 + (i % 3) * 0.05, 10, 7),
+      'gloss',
+      '#fff',
+      x + cos(i * 0.3927) * 1.5,
+      0.08,
+      z + sin(i * 0.3927) * 1.5,
+    );
+  let up = false;
+  acts.push({
+    bubble: { x, z, r: R0 },
+    run(t, dt) {
+      const s = (t + off) % 9,
+        y = 1.3 + max(0, s - 1.8) * 1.35,
+        live = s < 7;
+      if (up && !live) {
+        burst(x, y, z, '#e6fbff', 14, 5, 0.1, false);
+        sfx.blip(dv(x, z));
+      }
+      m.visible = live;
+      if (live) {
+        const k = ease(0, 1.8, s),
+          w = sin(now * 5 + off) * 0.04;
+        m.position.y = y - (1 - k) * 1;
+        m.scale.set(k * (1 + w) + 0.01, k * (1 - w) + 0.01, k * (1 + w) + 0.01);
+      }
+      const hop = !!(keys.Space || inp.jump);
+      for (const e of mine()) {
+        const dx = e.x - x,
+          dz = e.z - z,
+          dy = y - 0.85 - e.y;
+        if (s < 1.2 || (!live && !up) || hypot(dx, dz) > 1.5 || abs(dy) > 1.7 || now < (e.free || 0))
+          continue;
+        if (!live) e.vy = 7;
+        else if (e === P && hop && !hopWas) {
+          e.vy = 10;
+          e.free = now + 0.8;
+          sfx.jump();
+        } else {
+          e.vx += (-dx * 7 - e.vx * 4) * dt;
+          e.vz += (-dz * 7 - e.vz * 4) * dt;
+          e.vy = clamp(1.35 + dy * 5, -3, 6) + 24 * dt;
+          e.ground = false;
+        }
+      }
+      up = live;
+    },
+  });
+}
+
+/* greenhouse: the sprinklers wash the slime away and leave the floor slippery */
+function sprinklers() {
+  const H = 15,
+    n = touch ? 380 : 800,
+    p = [];
+  for (let i = 0; i < n; i++) {
+    const x = rr(-A, A),
+      y = rr(0, H),
+      z = rr(-A, A);
+    for (const o of [0, H]) p.push(x, y + o, z, x + 0.04, y + o + 0.75, z);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  const rain = new T.LineSegments(
+    g,
+    new T.LineBasicMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.6, depthWrite: false }),
+  );
+  world.add(rain);
+  rain.frustumCulled = false;
+  let dry = null;
+  timed(
+    18,
+    46,
+    () => {
+      shout('Sprinklers!', 'The floor is slippery');
+      sfx.rush(11);
+    },
+    (s) => {
+      dry ??= [floorM.roughness, floorM.envMapIntensity];
+      wet = s < 0 ? 0 : ease(0, 1.5, s) * (1 - ease(13, 17, s));
+      wash = s > 1 && s < 12.5;
+      const k = s < 0 ? 0 : ease(0, 0.8, s) * (1 - ease(11.5, 12.5, s));
+      rain.visible = k > 0;
+      rain.material.opacity = 0.6 * k;
+      rain.position.y = -((now * 24) % H);
+      floorM.roughness = lerp(dry[0], 0.1, wet);
+      floorM.envMapIntensity = lerp(dry[1], 1.5, wet);
+    },
+  );
+}
+/* the solid made last throws people up; m is squashed when it does */
+function bouncy(v, m) {
+  const s = solids.at(-1);
+  s.bv = v;
+  s.boing = m.userData.boing ??= { sq: 0 };
+  if (s.boing.on) return;
+  s.boing.on = true;
+  acts.push({
+    run(t, dt) {
+      const b = s.boing;
+      b.sq = max(0, b.sq - dt * 1.9);
+      const w = sin(b.sq * 24) * b.sq * 0.3;
+      m.scale.set(1 - w * 0.4, 1 + w, 1 - w * 0.4);
+    },
+  });
+}
+
+/* bottles and jars: enough hits and they burst over everyone nearby */
+function breakable(x, z, r, c, solid, draw) {
+  const n = solids.length;
+  solid();
+  const b = { x, z, r, c, s: solids.slice(n), hp: 90, off: 0, wob: 0, grow: 1, m: part(draw, x, 0, z) };
+  for (const s of b.s) s.br = b;
+  breaks.push(b);
+  return b;
+}
+function dent(b, d, by) {
+  if (b.off || state !== 'play') return;
+  b.wob = 1;
+  if (net.role === 'guest') return;
+  b.hp -= by.bot ? d * 0.35 : d;
+  if (b.hp <= 0) smash(b, by);
+}
+function smash(b, by) {
+  if (!b || b.off) return;
+  tell({ t: 'smash', i: breaks.indexOf(b), by: ents.indexOf(by) });
+  b.off = 25;
+  b.m.visible = false;
+  solids = solids.filter((s) => s.br !== b);
+  sun.shadow.needsUpdate = true;
+  sfx.smash(dv(b.x, b.z));
+  /* slime that was on it goes with it */
+  spls.forEach((l, k) =>
+    l.forEach((s, i) => {
+      if (s.p[1] < 0.05 || hypot(s.p[0] - b.x, s.p[2] - b.z) > b.r + 0.1) return;
+      s.s = 0;
+      splMs[k].setMatrixAt(i, Z0);
+      splMs[k].instanceMatrix.needsUpdate = true;
+    }),
+  );
+  burst(b.x, 1.5, b.z, b.c, 45, 10, 0.28);
+  splat(b.x, 0, b.z, [0, 1, 0], 3, b.c);
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4,
+      q = b.r + rr(0.3, 4.2);
+    splatDown(b.x + cos(a) * q, 2.5, b.z + sin(a) * q, rr(0.7, 1.7), b.c);
+  }
+  const near = (e) => 1 - max(0, hypot(e.x - b.x, e.z - b.z) - b.r) / 5;
+  for (const e of mine()) {
+    const q = near(e),
+      dx = e.x - b.x,
+      dz = e.z - b.z,
+      l = hypot(dx, dz) || 1;
+    if (q <= 0 || e.y > 8) continue;
+    e.vx += (dx / l) * q * 13;
+    e.vz += (dz / l) * q * 13;
+    e.vy = max(e.vy, 0) + 8 * sqrt(q);
+    e.ground = false;
+  }
+  if (net.role === 'guest') return;
+  for (const e of [...ents]) {
+    const q = near(e);
+    if (e.alive && q > 0 && e.y < 8 && (e === by || !ally(by, e)))
+      hurt(e, (e === by ? 16 : 65) * q, by, false, e === by, true);
+  }
+}
+function mend(b) {
+  if (!b?.off) return;
+  tell({ t: 'mend', i: breaks.indexOf(b) });
+  b.off = b.grow = 0;
+  b.hp = 90;
+  b.m.visible = true;
+  solids.push(...b.s);
+  sun.shadow.needsUpdate = true;
+  sfx.blip(dv(b.x, b.z));
+}
+
 /* ---------- movement ---------- */
 function move(e, wx, wz, jump, slide, dt) {
   const l = hypot(wx, wz);
@@ -5011,7 +5665,10 @@ function move(e, wx, wz, jump, slide, dt) {
     wx /= l;
     wz /= l;
   }
-  const base = (e.bot ? 9.6 * BOTS[+S.diff].spd : 10.8) * (e.fizz > 0 ? 1.35 : 1);
+  const wade = water > 0.3 && e.y < water - 0.35,
+    slip = e.y < 0.4 && (wet > 0.25 || (spill && hypot(e.x - spill.x, e.z - spill.z) < spill.r)) ? 1 : 0,
+    base = (e.bot ? 9.6 * BOTS[+S.diff].spd : 10.8) * (e.fizz > 0 ? 1.35 : 1) * (wade ? 0.55 : 1);
+  if (wade) slide = e.sliding = false;
   let sp = hypot(e.vx, e.vz);
   e.slideCd -= dt;
   if (e.ground) {
@@ -5047,12 +5704,12 @@ function move(e, wx, wz, jump, slide, dt) {
         e.slideT -= dt;
         if (!slide || e.slideT < 0 || sp < 4) e.sliding = false;
       }
-      const fr = e.sliding ? 0.9 : e.gt < 0.06 ? 0 : 9,
+      const fr = e.sliding ? 0.9 : e.gt < 0.06 ? 0 : slip ? 1.1 : 9,
         k = max(0, 1 - fr * dt);
       e.vx *= k;
       e.vz *= k;
       const d = e.vx * wx + e.vz * wz,
-        ad = min(base * min(1, l) - d, base * (e.sliding ? 1.2 : 11) * dt);
+        ad = min(base * min(1, l) - d, base * (e.sliding ? 1.2 : slip ? 2.2 : 11) * dt);
       if (ad > 0 && l > 0.05) {
         e.vx += wx * ad;
         e.vz += wz * ad;
@@ -5171,7 +5828,9 @@ function think(e, dt) {
   if ((a.re -= dt) < 0 || a.i >= a.path.length) {
     a.re = rr(1.4, 2.6);
     let g = null;
-    if (mode === 'hold' && zone && rnd() < 0.8)
+    if (water > 0.2 && e.y < 1 && nav.hi.length && rnd() < 0.75)
+      g = pick(nav.hi.filter((n) => hypot(nav[n].x - e.x, nav[n].z - e.z) < 18)) ?? null;
+    else if (mode === 'hold' && zone && rnd() < 0.8)
       g = near(zone.x + rr(-2.5, 2.5), zone.y, zone.z + rr(-2.5, 2.5));
     else if (e.hp < 50) {
       const p = picks
@@ -5180,7 +5839,7 @@ function think(e, dt) {
       if (p) g = near(p.x, p.y, p.z);
     } else if (t) g = near(t.x, t.y, t.z);
     else if (rnd() < 0.3) {
-      const p = pick(picks);
+      const p = pick([...picks.filter((p) => p.y < 9), ...funs]);
       g = near(p.x, p.y, p.z);
     } else {
       a.re = 6;
@@ -5618,6 +6277,7 @@ function update(dt) {
     const m = snapshot();
     for (const g of net.guests) if (g.e) g.link.sendFast(m);
   }
+  if (playing()) happen(dt);
   stepGlobs(dt);
   puds = puds.filter((p) => (p.t -= dt) > 0);
   trails = trails.filter((t) => {
@@ -6602,6 +7262,8 @@ function inMatch(m) {
   else if (m.t === 'hurt') hurtFx(m.d, ents[m.by], m.s);
   else if (m.t === 'get') gotFx(m.k);
   else if (m.t === 'bot') nowBot(e);
+  else if (m.t === 'smash') smash(breaks[m.i], ents[m.by]);
+  else if (m.t === 'mend') mend(breaks[m.i]);
   else if (m.t === 'end') {
     applySnap(m);
     net.live = false;
@@ -7117,5 +7779,14 @@ window.splodge = {
   },
   get solids() {
     return solids;
+  },
+  get acts() {
+    return acts;
+  },
+  get breaks() {
+    return breaks;
+  },
+  get floor() {
+    return { water, wet, spill };
   },
 };

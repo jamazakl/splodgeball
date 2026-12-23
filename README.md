@@ -20,6 +20,7 @@ In the repository settings, open Pages, choose "Deploy from a branch", then pick
 
 - Six characters, four slime tools and three maps
 - Free-for-all, Teams and Hold the jam, against computer-controlled rivals
+- Maps that change during a match: a pouring kettle, rising bath water, sprinklers, and bottles that burst
 - Online play for up to four friends through an invite link (early test)
 - Touch, keyboard and mouse controls
 
