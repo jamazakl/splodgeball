@@ -83,6 +83,7 @@ const S = {
   mode: 'ffa',
   map: 0,
   diff: '0',
+  bots: true,
   sens: 1,
   fov: 78,
   vol: 0.7,
@@ -4724,7 +4725,7 @@ function start() {
   P.ci = S.color;
   ents.push(P);
   const names = [...NAMES].sort(() => rnd() - 0.5),
-    n = touch ? 7 : 8,
+    n = noBots() ? net.guests.length : touch ? 7 : 8,
     used = [S.color],
     who = [0, 1, 2, 3, 4, 5].filter((k) => k !== S.who).sort(() => rnd() - 0.5);
   for (let i = 0; i < n; i++) {
@@ -4749,6 +4750,7 @@ function start() {
     }
     ents.push(e);
   }
+  net.solo = noBots();
   buildVM(P.color);
   ents.forEach(spawn);
   begin();
@@ -6073,7 +6075,8 @@ function feed(a, b, w, mine) {
   while (feedEl.children.length > (touch ? 3 : 5)) feedEl.firstChild.remove();
   setTimeout(() => d.remove(), 4500);
 }
-const rank = () => [...ents].sort((a, b) => b.score - a.score || b.pops - a.pops || a.outs - b.outs);
+const rank = () =>
+  ents.filter((e) => !e.gone).sort((a, b) => b.score - a.score || b.pops - a.pops || a.outs - b.outs);
 const botMark = () => {
   const m = document.createElement('em');
   m.className = 'bot';
@@ -6821,15 +6824,15 @@ const rankUI = () => {
   $('#rank span').textContent = rankName(l);
   $('#rank b').textContent = l + 1;
 };
-const seg = (id, list, key) => {
+const seg = (id, list, get, set) => {
   const el = $(id);
   el.replaceChildren(
     ...list.map(([v, n]) => {
       const b = document.createElement('button');
       b.textContent = n;
-      b.setAttribute('aria-pressed', String(S[key] === v));
+      b.setAttribute('aria-pressed', String(get() === v));
       b.onclick = () => {
-        S[key] = v;
+        set(v);
         save();
         for (const c of el.children) c.setAttribute('aria-pressed', String(c === b));
         audio();
@@ -6845,8 +6848,27 @@ S.map = clamp(S.map | 0, 0, 2);
 S.xp = max(0, +S.xp || 0);
 if (!DIFFS.some((d) => d[0] === S.diff)) S.diff = '0';
 if (!MODES.some((d) => d[0] === S.mode)) S.mode = 'ffa';
-seg('#modes', MODES, 'mode');
-seg('#diffs', DIFFS, 'diff');
+seg(
+  '#modes',
+  MODES,
+  () => S.mode,
+  (v) => (S.mode = v),
+);
+/* how good the bots are; the host of a room can also leave them out */
+const diffUI = () => {
+  const list = net.room ? [...DIFFS, ['none', 'No bots']] : DIFFS;
+  if ($('#diffs').children.length === list.length) return;
+  seg(
+    '#diffs',
+    list,
+    () => (noBots() ? 'none' : S.diff),
+    (v) => {
+      S.bots = v !== 'none';
+      if (S.bots) S.diff = v;
+      if (net.room) roomUI();
+    },
+  );
+};
 $('#maps').innerHTML =
   '<img alt=""><button class="p" aria-label="Previous place"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button><button class="n" aria-label="Next place"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4l8 8-8 8"/></svg></button><strong><u style="text-decoration:none"></u><span></span></strong>';
 const mapUI = () => {
@@ -6920,7 +6942,7 @@ $('#name').oninput = (e) => {
   meChanged();
 };
 const go = () => {
-  if (wiping || net.role === 'guest') return;
+  if (wiping || net.role === 'guest' || (noBots() && !net.guests.length)) return;
   audio();
   full(true);
   lock();
@@ -7033,8 +7055,15 @@ const net = {
   players: [],
   match: 0,
   at: 0,
+  /* host: this match has no bots */
+  solo: false,
+  /* guest: whether the host is using bots */
+  bots: true,
 };
 const MAXG = 3;
+/* real players only: nobody fills the empty places, or the place of someone who leaves */
+const noBots = () => !!net.room && !S.bots;
+diffUI();
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const num3 = (a, n) => Array.isArray(a) && a.length >= n && a.every(Number.isFinite);
 /* to every guest who is in the current match */
@@ -7204,17 +7233,27 @@ function nowBot(e) {
   mixedTag(e);
   board();
 }
+function gone(e) {
+  Object.assign(e, { gone: true, alive: false, resp: Infinity });
+  e.m.visible = false;
+  board();
+}
 function guestLeft(link) {
   const g = net.guests.find((g) => g.link === link);
   if (!g) return;
   net.guests = net.guests.filter((o) => o !== g);
   if (g.e) {
-    /* a bot takes over the empty jelly */
-    g.e.net = null;
-    g.e.bot = true;
+    /* a bot takes over the empty jelly, unless this match has none */
+    const e = g.e,
+      i = ents.indexOf(e);
+    e.net = null;
+    if (!net.solo) e.bot = true;
     if (playing()) {
-      tell({ t: 'bot', i: ents.indexOf(g.e) });
-      nowBot(g.e);
+      tell({ t: net.solo ? 'gone' : 'bot', i });
+      net.solo ? gone(e) : nowBot(e);
+      /* nobody left to play against */
+      const l = rank();
+      if (!l.some((a) => l.some((b) => a !== b && !ally(a, b)))) finish();
     }
   }
   if (net.role) toast(g, `${g.name} left`);
@@ -7244,6 +7283,7 @@ function fromHost(_, m) {
     if (seen.length && list.length > seen.length) toast(list.at(-1), `${list.at(-1).name} joined!`);
     net.players = list;
     net.playing = m.playing;
+    net.bots = m.bots !== false;
     roomUI();
   } else if (m.t === 'full') {
     leaveRoom('That room is full.');
@@ -7262,7 +7302,10 @@ function inMatch(m) {
   else if (m.t === 'hurt') hurtFx(m.d, ents[m.by], m.s);
   else if (m.t === 'get') gotFx(m.k);
   else if (m.t === 'bot') nowBot(e);
-  else if (m.t === 'smash') smash(breaks[m.i], ents[m.by]);
+  else if (m.t === 'gone') {
+    gone(e);
+    feed(`${e.name} left`);
+  } else if (m.t === 'smash') smash(breaks[m.i], ents[m.by]);
   else if (m.t === 'mend') mend(breaks[m.i]);
   else if (m.t === 'end') {
     applySnap(m);
@@ -7410,10 +7453,13 @@ function roomUI(msg) {
       ? net.players
       : [{ name: S.name || 'Wobbles', who: S.who, color: S.color }, ...net.guests],
     n = players.length,
-    boss = players[0]?.name || 'the host';
+    boss = players[0]?.name || 'the host',
+    alone = noBots() && n < 2;
+  diffUI();
   /* the pop-up, before there is a room */
   $('#roomt').textContent =
-    msg || `Open a room and send the link to up to ${MAXG} friends. Bots fill the empty places.`;
+    msg ||
+    `Open a room and send the link to up to ${MAXG} friends. Bots fill the empty places, or play without them.`;
   $('#roomgo').textContent = role ? 'Cancel' : 'Open a room';
   $('#roomlink').hidden = true;
   /* the room itself, always on show in the lobby */
@@ -7429,9 +7475,9 @@ function roomUI(msg) {
   $('#roomp').textContent = guest
     ? net.playing
       ? 'A match is on. You will join the next one.'
-      : `Waiting for ${boss} to start the match.`
+      : `Waiting for ${boss} to start the match.${net.bots ? '' : ' No bots, just players.'}`
     : n > 1
-      ? 'Start when everyone is here. Keep this tab open.'
+      ? `Start when everyone is here.${S.bots ? '' : ' No bots, just players.'} Keep this tab open.`
       : 'Your room is open. Send the link, and keep this tab open.';
   const slots = $('#slots'),
     had = slots.querySelectorAll('.in').length;
@@ -7457,16 +7503,19 @@ function roomUI(msg) {
     ? 'Waiting for host'
     : n > 1
       ? `Start with ${n}`
-      : open
-        ? 'Start'
-        : 'Play solo';
-  $('#play').style.fontSize = guest ? '22px' : '';
-  $('#play').disabled = guest;
-  $('#again').textContent = guest ? 'Waiting for host' : 'Play again';
-  $('#again').disabled = guest;
+      : alone
+        ? 'Waiting for friends'
+        : open
+          ? 'Start'
+          : 'Play solo';
+  $('#play').style.fontSize = guest || alone ? '22px' : '';
+  $('#play').disabled = guest || alone;
+  $('#again').textContent = guest ? 'Waiting for host' : alone ? 'Waiting for friends' : 'Play again';
+  $('#again').disabled = guest || alone;
   if (role === 'host') {
     const list = players.map(({ name, who, color }) => ({ name, who, color }));
-    for (const g of net.guests) g.link.send({ t: 'room', players: list, playing: playing() && !g.e });
+    for (const g of net.guests)
+      g.link.send({ t: 'room', bots: S.bots, players: list, playing: playing() && !g.e });
   }
 }
 const canShare = () => touch && !!navigator.share;
